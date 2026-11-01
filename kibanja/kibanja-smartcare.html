@@ -156,10 +156,6 @@ main { max-width: 1240px; margin: 0 auto; padding-block: 20px 48px; padding-left
 .stat { background: rgba(255,255,255,.06); border-radius: 16px; padding: 12px 14px; display: grid; gap: 2px; }
 .stat .bignum { font-size: 24px; color: var(--band-ink); }
 .stat span { font-size: 12px; color: var(--band-muted); font-weight: 700; }
-.how { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.how div { background: var(--surface); border-radius: var(--r); padding: 14px; display: grid; gap: 6px; }
-.how b { font-family: var(--display); font-size: 14px; }
-.how .n { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-family: var(--display); font-size: 13px; font-weight: 800; }
 
 /* Store */
 .store { display: grid; gap: 20px; grid-template-columns: 1fr; align-items: start; }
@@ -267,6 +263,42 @@ input[type="range"] { width: 100%; accent-color: var(--chili); }
 .ussd-in input { border-radius: 12px; border: 0; padding: 9px 12px; background: #2C2C33; color: #EDEBE4; font-weight: 800; letter-spacing: .1em; }
 .phone-switch { display: none; }
 @media (max-width: 979px) { .phone-switch { display: flex; } .shop.basic-on .phone { display: none; } .shop:not(.basic-on) .phones { display: none; } }
+
+/* How it works */
+.how { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+.how > *, .how section > * { min-width: 0; }
+.how .hero-sub { font-size: clamp(15px, 1.8vw, 18px); color: var(--band-muted); font-weight: 600; max-width: 46ch; margin: 0; }
+.how .on-band { background: rgba(255,255,255,.1); color: var(--band-ink); }
+.how h2.big { font-size: clamp(22px, 3vw, 32px); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.step { background: var(--surface); border-radius: var(--r); padding: 16px; display: grid; gap: 8px; align-content: start; }
+.step .n { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 18px; }
+.n.sun { background: var(--sun); color: #111; } .n.chili { background: var(--chili); color: #fff; } .n.leaf { background: var(--leaf); color: #fff; }
+.step p { margin: 0; color: var(--muted); font-size: 14.5px; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; grid-template-columns: 1fr; counter-reset: flow; }
+.flow li { background: var(--surface); border-radius: var(--r); padding: 14px; display: grid; gap: 4px; position: relative; }
+.flow li b { font-family: var(--display); font-size: 15px; }
+.flow li span { color: var(--muted); font-size: 13.5px; }
+.flow li:not(:last-child)::after { content: "↓"; position: absolute; left: 50%; bottom: -21px; transform: translateX(-50%); font-weight: 800; color: var(--sun); font-size: 18px; }
+@media (min-width: 900px) {
+  .flow { grid-template-columns: repeat(5, 1fr); gap: 26px; }
+  .flow li:not(:last-child)::after { content: "→"; left: auto; right: -22px; bottom: auto; top: 50%; transform: translateY(-50%); }
+}
+.flow li.ok-step { background: color-mix(in srgb, var(--leaf) 16%, var(--surface)); }
+.pk-row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.pk-row .tile b.p { font-size: 20px; }
+.roles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.roles .card .btn { justify-self: start; }
+.ussd-card { display: grid; gap: 16px; align-items: center; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .ussd-card { grid-template-columns: 1fr 260px; } }
+.ussd-card .lcd { min-height: 0; }
+.faq { display: grid; gap: 8px; }
+.faq details { background: var(--surface); border-radius: 16px; padding: 12px 16px; }
+.faq summary { cursor: pointer; font-weight: 800; list-style-position: outside; }
+.faq details p { margin: 8px 0 0; color: var(--muted); font-size: 14.5px; }
+.modes { flex-wrap: wrap; justify-content: center; }
+@media (max-width: 440px) { .modes button { padding: 7px 9px; font-size: 13px; } }
 </style>
 
 <header class="top">
@@ -279,6 +311,7 @@ input[type="range"] { width: 100%; accent-color: var(--chili); }
       </div>
     </div>
     <nav class="modes" aria-label="Who is using Kibanja">
+      <button data-a="mode" data-m="how">How it works</button>
       <button data-a="mode" data-m="family">Family</button>
       <button data-a="mode" data-m="agent">Agent</button>
       <button data-a="mode" data-m="store">Store</button>
@@ -389,7 +422,7 @@ let P = practice();                          // practice records, in memory only
 const D = () => SRC.mode === 'live' ? SRC.live : P;
 const today = () => SRC.mode === 'live' ? new Date().toISOString().slice(0, 10) : PRACTICE_TODAY;
 const nowIso = () => SRC.mode === 'live' ? new Date().toISOString() : PRACTICE_TODAY + 'T' + new Date().toISOString().slice(11);
-const ui = { mode: 'family', tab: 'home', fam: null, freq: 'monthly', group: 'Family', staff: 40, stage: 0, sheet: null, q: '', agentFam: null,
+const ui = { mode: store.get('kb-mode', 'how'), tab: 'home', fam: null, freq: 'monthly', group: 'Family', staff: 40, stage: 0, sheet: null, q: '', agentFam: null,
   till: { f: null, input: '', cat: 'Bulk', cart: [], name: store.get('kb-till', 'Kibanja Store · Kira') }, ussd: { lines: null, step: 'idle', input: '' }, basic: false };
 
 function practice() {
@@ -693,6 +726,73 @@ async function fileClaim(f, type) {
   await patch('families', f.id, { prot: 'review' });
 }
 
+/* ================= how it works ================= */
+function howView() {
+  const fams = Object.entries(PKGS).filter(([, Pk]) => !Pk.corp && Pk.m), work = Object.entries(PKGS).filter(([, Pk]) => Pk.corp);
+  const topBonus = Math.max(...fams.map(([k]) => bonusPct(k, 'yearly')));
+  const cheapest = Math.min(...fams.map(([, Pk]) => Pk.m));
+  const steps = [
+    ['sun', 'Join free', 'Meet a Kibanja agent with your phone and national ID. You get a card the same day.', ['Free card', 'Any phone']],
+    ['chili', 'Pay a package', 'Pay weekly, monthly or yearly with MTN MoMo or Airtel Money. We add a bonus on top.', Object.values(FREQ).map(F => `${F.label} +${F.bonus}%`)],
+    ['leaf', 'Shop, no cash', 'At a partner store, show your card or read out a pay code. Take what you want.', [`Code works once, ${CODE_MINUTES} min`, 'Ugandan-made: double points']],
+    ['sun', 'Shop Ahead', 'Short before payday? Take essentials now and pay back with your next payment.', ['No interest, no fee', 'Opens after 2 payments']],
+    ['chili', 'Protection', `Lose your job, go to hospital or lose a harvest to drought: your package keeps going free for ${PROTECT_MONTHS} months.`, [`After ${WAIT_DAYS} days`, 'A person checks']],
+    ['leaf', 'Loans that grow food', 'Farm inputs, poultry, storage, stall stock, boda bodas and fuel, through a licensed lender.', [`Repayments under ${AFFORD * 100}% of income`]],
+  ];
+  const flow = [
+    ['You pay', 'MTN MoMo or Airtel Money, or with an agent'],
+    ['We check', 'Against the MTN and Airtel statement, every day'],
+    ['Ready to spend', ((D().config || {}).launch || {}).trust ? 'Held in trust with a licensed partner' : 'Shows in your balance, app and USSD'],
+    ['You shop', 'Card or pay code at the till'],
+    ['SMS receipt', 'What you spent and what is left'],
+  ];
+  const roles = [
+    ['family', 'Family', 'Pay, shop, Shop Ahead, Protection and loans. Smartphone app or USSD.'],
+    ['agent', 'Agent', 'Signs families up, records payments, gives pay codes.'],
+    ['store', 'Store', 'Scans the card or code and charges the basket.'],
+    ['hq', 'HQ', 'Confirms payments, decides claims and loans, tracks the numbers.'],
+  ];
+  const faq = [
+    ['What if I miss a payment?', `You get extra days: ${Object.values(FREQ).map(F => `${F.grace} on ${F.label.toLowerCase()}`).join(', ')}. After that the package pauses, but your balance stays yours to spend.`],
+    ['When can I spend what I paid?', 'As soon as Kibanja confirms your Mobile Money payment, usually the same day. Your app and USSD show it as "awaiting" until then.'],
+    ['What does it cost?', `The card is free. Packages start at ${ugx(cheapest)} a month and give back more than you pay, up to +${topBonus}% on a yearly package.`],
+    ['Who pays for the bonus?', 'Bulk buying from Ugandan producers and manufacturers, supplier discounts, and store margin. Not your money.'],
+    ['Can my employer pay?', `Yes. ${work.map(([, Pk]) => Pk.name).join(' and ')} packages: one invoice for the company, a card for every employee.`],
+  ];
+  return `<div class="how">
+    <section class="scale"><div class="strip kitenge" aria-hidden="true"></div><div class="pad">
+      <h1>Pay first. <em>Shop what you want.</em></h1>
+      <p class="hero-sub">Prepaid food packages for families and staff. No cash at the till, and it works on any phone.</p>
+      <div class="row"><button class="btn sun" data-a="mode" data-m="family" data-t="pkgs">See packages</button><button class="btn on-band" data-a="mode" data-m="agent">Sign a family up</button></div>
+    </div></section>
+
+    <section style="display:grid;gap:12px"><h2 class="big">Six steps</h2>
+      <ol class="steps">${steps.map(([c, t, d, facts], i) => `<li class="step"><span class="n ${c}">${i + 1}</span><h3>${t}</h3><p>${d}</p><div class="facts">${facts.map(x => `<span class="pill">${x}</span>`).join('')}</div></li>`).join('')}</ol>
+    </section>
+
+    <section style="display:grid;gap:12px"><h2 class="big">Where your money goes</h2>
+      <ol class="flow">${flow.map(([t, d], i) => `<li class="${i === 2 ? 'ok-step' : ''}"><b>${t}</b><span>${d}</span></li>`).join('')}</ol>
+    </section>
+
+    <section class="card ussd-card"><div style="display:grid;gap:8px"><h2 class="big">No smartphone? Dial ${USSD_CODE}</h2>
+      <p class="muted" style="margin:0">Check your balance, pay, get a pay code, use Shop Ahead or report an emergency from any phone. No data needed.</p>
+      <div><button class="btn" data-a="mode" data-m="family">Try the basic phone</button></div></div>
+      <div class="lcd" aria-label="USSD menu">${ussdMenu()}</div></section>
+
+    <section style="display:grid;gap:12px"><div class="row between"><h2 class="big">Packages</h2><span class="small muted">a month, before the bonus</span></div>
+      <div class="pk-row">${fams.map(([k, Pk]) => `<div class="tile"><span class="label">${Pk.who}</span><b>${Pk.name}</b><b class="p bignum">${short(Pk.m)}</b><span class="small muted">${Pk.buys}</span></div>`).join('')}</div>
+    </section>
+
+    <section style="display:grid;gap:12px"><h2 class="big">Who does what</h2>
+      <div class="roles">${roles.map(([m, t, d]) => `<div class="card"><h3>${t}</h3><span class="small muted">${d}</span><button class="btn ghost" data-a="mode" data-m="${m}">Open ${t}</button></div>`).join('')}</div>
+    </section>
+
+    <section style="display:grid;gap:12px"><h2 class="big">Questions</h2>
+      <div class="faq">${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
+    </section>
+  </div>`;
+}
+
 /* ================= agent ================= */
 function agentView() {
   const d = D(), q = ui.q.trim().toLowerCase();
@@ -933,7 +1033,7 @@ function render() {
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === ui.mode)));
   document.querySelectorAll('.data button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === SRC.mode)));
   const sc = $('#screen'), top = sc ? sc.scrollTop : 0, focus = document.activeElement && document.activeElement.id;
-  const view = ui.mode === 'family' ? familyView() : ui.mode === 'agent' ? agentView() : ui.mode === 'store' ? storeView() : hqView();
+  const view = ui.mode === 'how' ? howView() : ui.mode === 'family' ? familyView() : ui.mode === 'agent' ? agentView() : ui.mode === 'store' ? storeView() : hqView();
   $('#main').innerHTML = `<div style="display:grid;gap:16px">${notice()}${view}</div>`;
   if ($('#screen') && ui.keepScroll) $('#screen').scrollTop = top;
   ui.keepScroll = false;
@@ -961,7 +1061,7 @@ async function lookup(q) {
 
 const A = {
   data: b => { const d = b.dataset.d; if (d === 'live' && !SRC.db) { toast('Live records need this page opened in Claude, signed in.'); } SRC.mode = d; store.set('kb-data', d); ui.fam = null; ui.agentFam = null; ui.till.f = null; ui.till.cart = []; ui.sheet = null; ui.ussd = { step: 'idle', lines: null, input: '' }; render(); },
-  mode: b => { ui.mode = b.dataset.m; ui.sheet = null; try { history.replaceState(null, '', '#' + ui.mode); } catch {} render(); window.scrollTo(0, 0); },
+  mode: b => { ui.mode = b.dataset.m; if (b.dataset.t) ui.tab = b.dataset.t; store.set('kb-mode', ui.mode); ui.sheet = null; try { history.replaceState(null, '', '#' + ui.mode); } catch {} render(); window.scrollTo(0, 0); },
   tab: b => { ui.tab = b.dataset.t; render(); const s = $('#screen'); if (s) s.scrollTop = 0; },
   fam: b => { ui.fam = b.dataset.id; ui.tab = 'home'; ui.ussd = { step: 'idle', lines: null, input: '' }; render(); },
   basic: b => { ui.basic = b.dataset.v === '1'; render(); },
@@ -1083,7 +1183,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.sheet) 
 window.addEventListener('resize', () => { if (ui.mode === 'hq') drawDots(); });
 
 const start = (location.hash || '').slice(1);
-if (['family', 'agent', 'store', 'hq'].includes(start)) ui.mode = start;
+if (['how', 'family', 'agent', 'store', 'hq'].includes(start)) ui.mode = start;
 render();
 if (window.claude && window.claude.use) connectLive(); else { SRC.db = null; }
 </script>

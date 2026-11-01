@@ -10,6 +10,7 @@ with one switch at the top for who is using it:
 
 | Mode | What it is |
 |---|---|
+| How it works | The first screen for new visitors: six steps (join, pay, shop, Shop Ahead, Protection, loans), where the money goes, the USSD menu, packages, who does what, and common questions. The page remembers the last tab used. |
 | Family | The family's phone app (Home, Packages, Loans, Me) beside a basic phone running the USSD menu (`*XXX#` until the UCC issues a code): balance, pay package, pay code, Shop Ahead, emergency. |
 | Agent | Field staff: search families, enrol one (Ugandan phone check, national ID seen but not stored, consent), record a Mobile Money payment with its transaction ID, give a pay code, open the family's app. |
 | Store | The till: scan a card or a single-use 6-digit pay code (5 minutes), bulk packs and staples, paid from Protection, then balance, then Shop Ahead if the family asks, then Mobile Money at the till. Ends with a receipt and the SMS text. |
