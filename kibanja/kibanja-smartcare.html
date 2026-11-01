@@ -262,8 +262,15 @@ input[type="range"] { width: 100%; accent-color: var(--chili); }
 .ussd-in { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .ussd-in input { border-radius: 12px; border: 0; padding: 9px 12px; background: #2C2C33; color: #EDEBE4; font-weight: 800; letter-spacing: .1em; }
 .phone-switch { display: none; }
+.demo-tag { border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 800; background: rgba(255,255,255,.08); color: var(--band-muted); white-space: nowrap; }
+/* Investor contact */
+.invest-btn { border: 0; border-radius: 999px; padding: 8px 16px; min-height: 40px; background: var(--sun); color: #111; font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+.inv-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.inv-actions a { text-decoration: none; min-height: 44px; }
+.inv-details { background: var(--sunk); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; font-size: 14px; user-select: text; }
+.inv-details b { overflow-wrap: anywhere; }
+.todo-mark { color: var(--warn); font-weight: 800; }
 @media (max-width: 979px) { .phone-switch { display: flex; } .shop.basic-on .phone { display: none; } .shop:not(.basic-on) .phones { display: none; } }
-
 /* How it works */
 .how { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
 .how > *, .how section > * { min-width: 0; }
@@ -305,10 +312,8 @@ input[type="range"] { width: 100%; accent-color: var(--chili); }
   <div class="top-in">
     <div class="top-l">
       <div class="logo"><i class="kitenge" aria-hidden="true"></i>kibanja</div>
-      <div class="data" role="group" aria-label="Which records">
-        <button data-a="data" data-d="practice">Practice</button>
-        <button data-a="data" data-d="live" id="live-btn">Live pilot</button>
-      </div>
+      <button class="invest-btn" data-a="invest" aria-haspopup="dialog">Invest</button>
+      <span class="demo-tag">Demo · sample data</span>
     </div>
     <nav class="modes" aria-label="Who is using Kibanja">
       <button data-a="mode" data-m="how">How it works</button>
@@ -327,7 +332,7 @@ input[type="range"] { width: 100%; accent-color: var(--chili); }
 <script>
 /* ================= settings ================= */
 const PRACTICE_TODAY = '2026-10-25';
-const USSD_CODE = '*XXX#';          // placeholder until the Uganda Communications Commission issues a short code
+const USSD_CODE = '[To confirm: USSD short code]';   // shown until the Uganda Communications Commission issues a short code
 const FREQ = { weekly: { label: 'Weekly', per: 'week', bonus: 1, pts: 1, grace: 3 }, monthly: { label: 'Monthly', per: 'month', bonus: 3, pts: 1, grace: 7 }, yearly: { label: 'Yearly', per: 'year', bonus: 8, pts: 2, grace: 14 } };
 // m: price a month (per employee for Work). b: extra bonus %. buys: what a month buys in bulk.
 const PKGS = {
@@ -417,7 +422,7 @@ const validPhone = p => /^(\+?256|0)7\d{8}$/.test(String(p).replace(/[\s-]/g, ''
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2800); }
 
 /* ================= state ================= */
-const SRC = { mode: store.get('kb-data', 'practice'), db: null, uid: null, live: { families: [], ledger: [], claims: [], loans: [], codes: [], config: {} }, ready: false, readOnly: false };
+const SRC = { mode: 'practice', db: null, uid: null, live: { families: [], ledger: [], claims: [], loans: [], codes: [], config: {} }, ready: false, readOnly: false };
 let P = practice();                          // practice records, in memory only
 const D = () => SRC.mode === 'live' ? SRC.live : P;
 const today = () => SRC.mode === 'live' ? new Date().toISOString().slice(0, 10) : PRACTICE_TODAY;
@@ -774,8 +779,8 @@ function howView() {
       <ol class="flow">${flow.map(([t, d], i) => `<li class="${i === 2 ? 'ok-step' : ''}"><b>${t}</b><span>${d}</span></li>`).join('')}</ol>
     </section>
 
-    <section class="card ussd-card"><div style="display:grid;gap:8px"><h2 class="big">No smartphone? Dial ${USSD_CODE}</h2>
-      <p class="muted" style="margin:0">Check your balance, pay, get a pay code, use Shop Ahead or report an emergency from any phone. No data needed.</p>
+    <section class="card ussd-card"><div style="display:grid;gap:8px"><h2 class="big">No smartphone? No problem.</h2>
+      <p class="muted" style="margin:0">Dial ${USSD_CODE} on any phone. Check your balance, pay, get a pay code, use Shop Ahead or report an emergency from any phone. No data needed.</p>
       <div><button class="btn" data-a="mode" data-m="family">Try the basic phone</button></div></div>
       <div class="lcd" aria-label="USSD menu">${ussdMenu()}</div></section>
 
@@ -1010,6 +1015,19 @@ function sheetHtml() {
     <div class="chips">${['Job loss', 'Hospital', 'Drought'].map(t => `<button class="chip" data-a="claim-type" data-t="${t}" aria-pressed="${s.t === t}">${t}</button>`).join('')}</div>
     <p class="small muted">An officer calls you, then checks with your employer, NSSF or the hospital. A person decides.</p>
     <button class="btn sun block" data-a="do-claim" ${s.t ? '' : 'disabled'}>Send</button>`;
+  if (s.type === 'invest') body = `<h2>Next steps for investors</h2>
+    <p class="small muted">Kibanja is a prepaid food card for Ugandan families: packages, Shop Ahead, Protection and food loans, paid by Mobile Money and spent at partner stores. This page is a working demo with practice data.</p>
+    <p class="small todo-mark">[To confirm: investment ask / terms]</p>
+    <div class="inv-actions">
+      <a class="btn sun" href="mailto:bakhit.mugenyi@eeisconsulting.com?subject=Investment%20enquiry%3A%20Kibanja">Email</a>
+      <a class="btn leaf" href="tel:+256789260500">Call</a>
+      <a class="btn" href="https://wa.me/256789260500?text=Hello%20Bakhit%2C%20I%27m%20interested%20in%20investing%20in%20Kibanja" target="_blank" rel="noopener">WhatsApp</a>
+      <a class="btn ghost" href="mailto:bakhit.mugenyi@eeisconsulting.com?subject=Demo%20request%3A%20Kibanja">Request a demo</a>
+    </div>
+    <div class="inv-details" id="inv-details"><span class="label">Founder</span><b>Bakhit</b><b class="num">+256 789 260 500</b><b>bakhit.mugenyi@eeisconsulting.com</b></div>
+    <button class="btn ghost block" data-a="copy-contact">Copy contact details</button>
+    <p class="small muted">If a button does not open your email, phone or WhatsApp, use the details above.</p>
+    <button class="btn block" data-a="close">Close</button>`;
   if (s.type === 'receipt') body = `<h2>Paid</h2><div class="sum">${s.lines.map(([a, b]) => `<span>${a}</span><span class="v">${b}</span>`).join('')}</div>
     ${s.sms ? `<div class="queue-item"><span class="label">SMS to ${esc(s.phone)}</span><span class="small mono">${esc(s.sms)}</span></div>` : ''}<button class="btn sun block" data-a="close">Next customer</button>`;
   return `<div class="veil" data-a="veil"><div class="sheet" role="dialog" aria-modal="true"><span class="grab" aria-hidden="true"></span>${body}</div></div>`;
@@ -1024,7 +1042,7 @@ function loanNumbers() {
 
 /* ================= render ================= */
 function notice() {
-  if (SRC.mode === 'practice') return `<div class="notice prac"><span>Practice: sample families for training. Nothing here is real or saved.</span><button class="chip" data-a="reset">Start over</button></div>`;
+  if (SRC.mode === 'practice') return `<div class="notice prac"><span>Practice (demo data): sample families for training and demos. None are real customers and nothing is saved.</span><button class="chip" data-a="reset">Start over</button></div>`;
   if (!SRC.db) return `<div class="notice prac"><span>Live records need this page opened in Claude, signed in.</span><button class="chip" data-a="data" data-d="practice">Use practice</button></div>`;
   return `<div class="notice live"><span>Live pilot: real records, shared with everyone on this page.${SRC.readOnly ? ' You can view but not change them.' : ''}</span>${SRC.ready ? '' : '<span class="small">Loading…</span>'}</div>`;
 }
@@ -1090,6 +1108,10 @@ const A = {
   'do-loan': async b => { const f = curFam(), d = ui.sheet.d; await put('loans', 'LN' + rid(), { f: f.id, k: b.dataset.k, amount: d.amount, n: d.n, start: null, paid: 0, status: 'pending', by: by(), at: nowIso() }); ui.sheet = null; keep(); render(); toast('Sent to the lender for a decision.'); },
   'claim-type': b => { ui.sheet.t = b.dataset.t; keep(); render(); },
   'do-claim': async () => { const f = curFam(); await fileClaim(f, ui.sheet.t); ui.sheet = null; keep(); render(); toast('Sent. An officer calls within 72 hours.'); },
+  invest: () => { ui.sheet = { type: 'invest' }; keep(); render(); },
+  'copy-contact': () => { const t = 'Bakhit · +256 789 260 500 · bakhit.mugenyi@eeisconsulting.com';
+    const sel = () => { const el = $('#inv-details'); if (!el) return; const r = document.createRange(); r.selectNodeContents(el); const w = getSelection(); w.removeAllRanges(); w.addRange(r); toast('Selected. Copy it from your keyboard or menu.'); };
+    try { navigator.clipboard.writeText(t).then(() => toast('Contact details copied'), sel); } catch { sel(); } },
   reset: () => { P = practice(); ui.fam = null; ui.agentFam = null; ui.till.f = null; ui.till.cart = []; ui.ussd = { step: 'idle', lines: null, input: '' }; render(); toast('Practice data reset'); },
   // agent
   'agent-pick': b => { ui.agentFam = b.dataset.id; render(); },
@@ -1185,5 +1207,6 @@ window.addEventListener('resize', () => { if (ui.mode === 'hq') drawDots(); });
 const start = (location.hash || '').slice(1);
 if (['how', 'family', 'agent', 'store', 'hq'].includes(start)) ui.mode = start;
 render();
-if (window.claude && window.claude.use) connectLive(); else { SRC.db = null; }
+SRC.db = null; // polished demo: practice data only, no shared database
 </script>
+

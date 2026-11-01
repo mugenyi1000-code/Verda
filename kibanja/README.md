@@ -16,7 +16,12 @@ with one switch at the top for who is using it:
 | Store | The till: scan a card or a single-use 6-digit pay code (5 minutes), bulk packs and staples, paid from Protection, then balance, then Shop Ahead if the family asks, then Mobile Money at the till. Ends with a receipt and the SMS text. |
 | HQ | Scale band (1 dot = 1,000 households), the payment confirmation queue, claims and loan decisions, numbers with CSV exports, the launch checklist and the Mobile Money merchant codes. |
 
-A switch beside the logo picks the records:
+The published page is a demo: it runs on practice data only, shows a "Demo ·
+sample data" tag, and has an Invest button with the founder's contact details.
+The live-pilot code is still in the file but switched off. To run the pilot,
+bring back the Practice / Live switch from commit af2f7c6.
+
+In the pilot version, a switch beside the logo picks the records:
 
 - **Practice** uses sample families for training. Nothing is saved; "Start
   over" resets it.
