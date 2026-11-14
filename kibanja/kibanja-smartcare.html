@@ -262,6 +262,7 @@ input[type="range"] { width: 100%; accent-color: var(--chili); }
 .ussd-in { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .ussd-in input { border-radius: 12px; border: 0; padding: 9px 12px; background: #2C2C33; color: #EDEBE4; font-weight: 800; letter-spacing: .1em; }
 .phone-switch { display: none; }
+@media (max-width: 599px) { .demo-tag { display: none; } }
 .demo-tag { border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 800; background: rgba(255,255,255,.08); color: var(--band-muted); white-space: nowrap; }
 /* Investor contact */
 .invest-btn { border: 0; border-radius: 999px; padding: 8px 16px; min-height: 40px; background: var(--sun); color: #111; font-weight: 800; font-size: 13.5px; white-space: nowrap; }
@@ -332,7 +333,8 @@ input[type="range"] { width: 100%; accent-color: var(--chili); }
 <script>
 /* ================= settings ================= */
 const PRACTICE_TODAY = '2026-10-25';
-const USSD_CODE = '[To confirm: USSD short code]';   // shown until the Uganda Communications Commission issues a short code
+const USSD_CODE = '*XXX#';          // stand-in until the Uganda Communications Commission issues the short code
+const USSD_NOTE = 'short code pending UCC approval';
 const FREQ = { weekly: { label: 'Weekly', per: 'week', bonus: 1, pts: 1, grace: 3 }, monthly: { label: 'Monthly', per: 'month', bonus: 3, pts: 1, grace: 7 }, yearly: { label: 'Yearly', per: 'year', bonus: 8, pts: 2, grace: 14 } };
 // m: price a month (per employee for Work). b: extra bonus %. buys: what a month buys in bulk.
 const PKGS = {
@@ -423,7 +425,10 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 /* ================= state ================= */
 const SRC = { mode: 'practice', db: null, uid: null, live: { families: [], ledger: [], claims: [], loans: [], codes: [], config: {} }, ready: false, readOnly: false };
-let P = practice();                          // practice records, in memory only
+const PKEY = 'kb-practice';
+const loadP = () => { const v = store.get(PKEY, null); return v && ['families', 'ledger', 'claims', 'loans', 'codes'].every(k => Array.isArray(v[k])) && v.config ? v : practice(); };
+let P = loadP();                             // practice records, kept on this device
+const saveP = () => store.set(PKEY, P);
 const D = () => SRC.mode === 'live' ? SRC.live : P;
 const today = () => SRC.mode === 'live' ? new Date().toISOString().slice(0, 10) : PRACTICE_TODAY;
 const nowIso = () => SRC.mode === 'live' ? new Date().toISOString() : PRACTICE_TODAY + 'T' + new Date().toISOString().slice(11);
@@ -502,15 +507,15 @@ function fail(e) {
 }
 async function put(col, id, data) {
   if (SRC.mode === 'live') { if (!SRC.db) return toast('Live records are not available here.'); try { await SRC.db.collection(col).doc(id).set(data); } catch (e) { fail(e); return false; } return true; }
-  const arr = P[col], i = arr.findIndex(x => x.id === id); const row = { id, ...data }; i >= 0 ? (arr[i] = row) : arr.push(row); render(); return true;
+  const arr = P[col], i = arr.findIndex(x => x.id === id); const row = { id, ...data }; i >= 0 ? (arr[i] = row) : arr.push(row); saveP(); render(); return true;
 }
 async function patch(col, id, data) {
   if (SRC.mode === 'live') { if (!SRC.db) return; try { await SRC.db.collection(col).doc(id).update(data); } catch (e) { fail(e); return false; } return true; }
-  const row = P[col].find(x => x.id === id); if (row) Object.assign(row, data); render(); return true;
+  const row = P[col].find(x => x.id === id); if (row) Object.assign(row, data); saveP(); render(); return true;
 }
 async function putConfig(data) {
   if (SRC.mode === 'live') { if (!SRC.db) return; const cur = SRC.live.config || {}; try { await SRC.db.doc('config/main').set({ ...cur, ...data }); } catch (e) { fail(e); } return; }
-  Object.assign(P.config, data); render();
+  Object.assign(P.config, data); saveP(); render();
 }
 const ledger = (o) => { const id = rid(); return put('ledger', id, { by: by(), at: nowIso(), status: 'confirmed', bal: 0, ...o }); };
 
@@ -665,7 +670,7 @@ APP.me = f => {
 /* ================= family: basic phone (USSD) ================= */
 function ussdScreen(f) {
   const u = ui.ussd;
-  if (u.step === 'idle') return `Dial ${USSD_CODE}\n\nWorks on any phone.\nNo data or app needed.`;
+  if (u.step === 'idle') return `Dial ${USSD_CODE}\n(${USSD_NOTE})\n\nWorks on any phone.\nNo data or app needed.`;
   return u.lines;
 }
 function ussdMenu() { return `<b>Kibanja</b>\n1 Balance\n2 Pay package\n3 Pay code\n4 Shop Ahead\n5 Emergency\n0 Exit`; }
@@ -780,7 +785,7 @@ function howView() {
     </section>
 
     <section class="card ussd-card"><div style="display:grid;gap:8px"><h2 class="big">No smartphone? No problem.</h2>
-      <p class="muted" style="margin:0">Dial ${USSD_CODE} on any phone. Check your balance, pay, get a pay code, use Shop Ahead or report an emergency from any phone. No data needed.</p>
+      <p class="muted" style="margin:0">Dial ${USSD_CODE} on any phone (${USSD_NOTE}). Check your balance, pay, get a pay code, use Shop Ahead or report an emergency from any phone. No data needed.</p>
       <div><button class="btn" data-a="mode" data-m="family">Try the basic phone</button></div></div>
       <div class="lcd" aria-label="USSD menu">${ussdMenu()}</div></section>
 
@@ -1017,7 +1022,7 @@ function sheetHtml() {
     <button class="btn sun block" data-a="do-claim" ${s.t ? '' : 'disabled'}>Send</button>`;
   if (s.type === 'invest') body = `<h2>Next steps for investors</h2>
     <p class="small muted">Kibanja is a prepaid food card for Ugandan families: packages, Shop Ahead, Protection and food loans, paid by Mobile Money and spent at partner stores. This page is a working demo with practice data.</p>
-    <p class="small todo-mark">[To confirm: investment ask / terms]</p>
+    <p class="small">The investor pack, with the 10-year plan and figures, is available on request.</p>
     <div class="inv-actions">
       <a class="btn sun" href="mailto:bakhit.mugenyi@eeisconsulting.com?subject=Investment%20enquiry%3A%20Kibanja">Email</a>
       <a class="btn leaf" href="tel:+256789260500">Call</a>
@@ -1042,7 +1047,7 @@ function loanNumbers() {
 
 /* ================= render ================= */
 function notice() {
-  if (SRC.mode === 'practice') return `<div class="notice prac"><span>Practice (demo data): sample families for training and demos. None are real customers and nothing is saved.</span><button class="chip" data-a="reset">Start over</button></div>`;
+  if (SRC.mode === 'practice') return `<div class="notice prac"><span>Demo with sample families, none of them real. What you change stays on this device until you press Start over.</span><button class="chip" data-a="reset">Start over</button></div>`;
   if (!SRC.db) return `<div class="notice prac"><span>Live records need this page opened in Claude, signed in.</span><button class="chip" data-a="data" data-d="practice">Use practice</button></div>`;
   return `<div class="notice live"><span>Live pilot: real records, shared with everyone on this page.${SRC.readOnly ? ' You can view but not change them.' : ''}</span>${SRC.ready ? '' : '<span class="small">Loading…</span>'}</div>`;
 }
@@ -1112,7 +1117,7 @@ const A = {
   'copy-contact': () => { const t = 'Bakhit · +256 789 260 500 · bakhit.mugenyi@eeisconsulting.com';
     const sel = () => { const el = $('#inv-details'); if (!el) return; const r = document.createRange(); r.selectNodeContents(el); const w = getSelection(); w.removeAllRanges(); w.addRange(r); toast('Selected. Copy it from your keyboard or menu.'); };
     try { navigator.clipboard.writeText(t).then(() => toast('Contact details copied'), sel); } catch { sel(); } },
-  reset: () => { P = practice(); ui.fam = null; ui.agentFam = null; ui.till.f = null; ui.till.cart = []; ui.ussd = { step: 'idle', lines: null, input: '' }; render(); toast('Practice data reset'); },
+  reset: () => { P = practice(); store.set(PKEY, null); ui.fam = null; ui.agentFam = null; ui.till.f = null; ui.till.cart = []; ui.ussd = { step: 'idle', lines: null, input: '' }; render(); toast('Practice data reset'); },
   // agent
   'agent-pick': b => { ui.agentFam = b.dataset.id; render(); },
   'open-app': b => { ui.fam = b.dataset.id; ui.mode = 'family'; ui.tab = 'home'; render(); window.scrollTo(0, 0); },
@@ -1157,9 +1162,11 @@ const A = {
       ? [['Card', 'Name', 'Phone', 'Area', 'People', 'Package', 'Pays', 'Next payment', 'Member since', 'Balance', 'Shop Ahead used', 'Protection'], ...d.families.map(f => [f.card, f.name, f.phone, f.area, f.size, PKGS[f.pkg].name, FREQ[f.freq].label, f.next || '', f.since, acc(f).bal, acc(f).adv, f.prot])]
       : [['Date', 'Time', 'Card', 'Family', 'Type', 'Status', 'Amount paid', 'Balance change', 'Shop Ahead change', 'Network', 'Transaction ID', 'Store', 'Sale total', 'Mobile Money at till', 'Items'], ...d.ledger.filter(e => e.kind !== 'points').sort((a, b) => a.at.localeCompare(b.at)).map(e => { const f = fam(e.f); return [e.at.slice(0, 10), e.at.slice(11, 16), f ? f.card : '', f ? f.name : 'Walk-in', KIND[e.kind] || e.kind, e.status, e.paid || '', e.bal || 0, e.adv || 0, e.ch || '', e.ref || '', e.store || '', e.tot || '', e.mm || '', e.items || '']; })];
     const csv = rows.map(r => r.map(q).join(',')).join('\n');
-    const dl = await claude.use('downloads').catch(() => null);
-    if (!dl) return toast('Downloads are not available in this view.');
-    try { await dl.save({ filename: `kibanja-${what}-${today()}.csv`, data: csv }); } catch (e) { if (e && e.code !== 'declined') toast('Could not save the file.'); }
+    const filename = `kibanja-${what}-${today()}.csv`;
+    const dl = window.claude && window.claude.use ? await claude.use('downloads').catch(() => null) : null;
+    if (dl) { try { await dl.save({ filename, data: csv }); } catch (e) { if (e && e.code !== 'declined') toast('Could not save the file.'); } return; }
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+    catch { toast('Could not save the file.'); }
   },
 };
 

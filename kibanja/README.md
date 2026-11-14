@@ -18,13 +18,16 @@ with one switch at the top for who is using it:
 
 The published page is a demo: it runs on practice data only, shows a "Demo ·
 sample data" tag, and has an Invest button with the founder's contact details.
+Changes made in the demo (families enrolled, payments, the launch checklist)
+are kept in the browser on that device until "Start over" is pressed, so a
+walkthrough survives a reload. CSV exports work in any browser.
 The live-pilot code is still in the file but switched off. To run the pilot,
 bring back the Practice / Live switch from commit af2f7c6.
 
 In the pilot version, a switch beside the logo picks the records:
 
-- **Practice** uses sample families for training. Nothing is saved; "Start
-  over" resets it.
+- **Practice** uses sample families for training. Changes stay on the
+  device; "Start over" resets them.
 - **Live pilot** keeps real records in the page's shared database when it is
   opened in Claude, signed in. Everyone the page is shared with sees the same
   families, payments and decisions, so share it with staff only.
