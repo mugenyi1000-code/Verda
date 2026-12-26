@@ -248,12 +248,16 @@ in `lib/catalogue.js`, with local-currency prices set in `VERDA_PRICES`.
   and amount all match.
 - **manual** — the buyer gets a reference and your payment instructions. When
   the money arrives, `npm run settle -- <reference> --received "<bank ref>"`.
+  The command trusts you on the amount, so compare it with the bank first.
+  Emails: the buyer gets the instructions, `BILLING_EMAIL` is told to expect a
+  transfer, and the buyer is told when it is settled. `--cancel "<reason>"`
+  closes an order that was never paid.
   There is no web page for that: a customer's admin must not be able to confirm
   their own payment.
 
 Settling is one conditional update, and the credits or the month are granted in
 the same transaction, so repeated webhooks grant once. `npm run settle --
---pending` lists what is waiting.
+--pending` lists what is waiting, and who from.
 
 **Turning payments on also turns plan limits on.** Existing rows are never
 removed, but an organisation over its limit cannot add sites or members. When a

@@ -5,7 +5,7 @@ import * as repo from "../lib/repo.js";
 import { config } from "../config.js";
 import { CREDIT_COSTS, catalogueFor, currencies, findItem, findPlan, priceFor, PLANS } from "../lib/catalogue.js";
 import { format, normalise } from "../lib/money.js";
-import { methods, newReference, startCheckout, confirmWithProvider, webhookIsGenuine } from "../lib/payments.js";
+import { methods, newReference, startCheckout, announceTransfer, confirmWithProvider, webhookIsGenuine } from "../lib/payments.js";
 
 export default async function paymentRoutes(app) {
   app.get("/api/orgs/:orgId/billing", { preHandler: requireOrg }, async (req) => ({
@@ -41,6 +41,7 @@ export default async function paymentRoutes(app) {
       entity: "payment", entityId: payment.id, detail: { sku, amountMinor, currency, method }, ip: req.ip });
 
     if (method === "manual") {
+      await announceTransfer(payment, req.log);
       return reply.code(201).send({ payment: present(payment), instructions: config.manualPaymentInstructions });
     }
     try {

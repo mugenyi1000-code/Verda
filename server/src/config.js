@@ -1,6 +1,14 @@
 /* Environment, parsed once and checked loudly.
    A server that boots with a missing secret and fails later, in production,
    under load, is worse than one that refuses to start. */
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/* server/.env, if there is one. Variables already set by the host win. Not
+   under the test runner: a developer's real settings must not change results. */
+const envFile = fileURLToPath(new URL("../.env", import.meta.url));
+if (!process.env.NODE_TEST_CONTEXT && existsSync(envFile)) process.loadEnvFile(envFile);
+
 const required = (name) => {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is not set — copy server/.env.example to .env and fill it in`);
@@ -53,7 +61,9 @@ export const config = {
     secretKey: process.env.FLW_SECRET_KEY || "",
     secretHash: process.env.FLW_SECRET_HASH || ""
   },
-  manualPaymentInstructions: process.env.MANUAL_PAYMENT_INSTRUCTIONS || "",
+  // Many hosts only take one-line variables, so a typed \n is a line break.
+  manualPaymentInstructions: (process.env.MANUAL_PAYMENT_INSTRUCTIONS || "").replaceAll("\\n", "\n").trim(),
+  billingEmail: process.env.BILLING_EMAIL || "",
   get billingOn() { return !!(this.flutterwave.secretKey || this.manualPaymentInstructions); },
 
   // How long a password-reset link stays usable.

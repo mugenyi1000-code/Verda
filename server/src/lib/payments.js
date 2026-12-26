@@ -12,7 +12,9 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { config } from "../config.js";
-import { fromMinor, toMinor, matchesExpected } from "./money.js";
+import { fromMinor, toMinor, matchesExpected, format } from "./money.js";
+import { findItem } from "./catalogue.js";
+import { sendMail, transferInstructionsMessage, transferStartedMessage, paymentReceivedMessage } from "./mailer.js";
 import * as repo from "./repo.js";
 
 const API = "https://api.flutterwave.com/v3";
@@ -101,12 +103,26 @@ export async function confirmWithProvider(payment, transactionId) {
   return settle(payment, d.id, "flutterwave");
 }
 
+async function described(id) {
+  const p = await repo.paymentDetails(id);
+  return { ...p, amountText: format(p.amount_minor, p.currency), item: findItem(p.sku)?.name || p.sku };
+}
+
+/* sendMail never throws, so a mail outage cannot undo an order or a payment. */
+export async function announceTransfer(payment, log) {
+  const p = await described(payment.id);
+  if (p.email) await sendMail(transferInstructionsMessage(p, config.manualPaymentInstructions), log);
+  if (config.billingEmail) await sendMail(transferStartedMessage(p, config.billingEmail), log);
+}
+
 export async function settle(payment, providerRef, by) {
   const out = await repo.settlePayment(payment.id, providerRef);
   if (out.settled) {
     await repo.audit({ orgId: payment.org_id, userId: payment.user_id, action: "payment.succeeded",
       entity: "payment", entityId: payment.id,
       detail: { sku: payment.sku, reference: payment.reference, by, note: out.payment.note || undefined } });
+    const p = await described(payment.id);
+    if (p.email) await sendMail(paymentReceivedMessage(p));
   }
   return { status: "succeeded", settled: out.settled };
 }

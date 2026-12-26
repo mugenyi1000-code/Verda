@@ -128,6 +128,23 @@ test("only the operator settles a manual payment", async (t) => {
   assert.equal((await s.billing()).credits, 1600);
 });
 
+test("a transfer tells the buyer how to pay, EEIS to expect it, and the buyer when it lands", async (t) => {
+  const s = await setup(t);
+  config.billingEmail = "billing@example.com";
+  t.after(() => { config.billingEmail = ""; });
+  const ref = (await s.buy("team", { method: "manual" })).body.payment.reference;
+  assert.deepEqual(s.mail.map(m => m.to), ["o@example.com", "billing@example.com"]);
+  for (const m of s.mail) { assert.ok(m.text.includes(ref)); assert.match(m.text, /USD 49\.00/); }
+  assert.match(s.mail[0].text, /Send to EEIS/);
+  const [waiting] = await repo.pendingPayments();
+  assert.equal(waiting.org_name, "Org");
+  const p = await repo.paymentByReference(ref);
+  await settle(p, "TT9", "operator"); await settle(p, "TT9", "operator");
+  assert.equal(s.mail.length, 3, "told once");
+  assert.match(s.mail[2].subject, /Payment received/);
+  assert.equal((await repo.pendingPayments()).length, 0);
+});
+
 test("payments stay inside the organisation, and need an admin", async (t) => {
   const s = await setup(t);
   const ref = (await s.buy("credits_500")).body.payment.reference;

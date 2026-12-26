@@ -100,6 +100,36 @@ export function passwordResetMessage({ to, name, url, hours }) {
   return { to, subject: "Reset your Verda password", text };
 }
 
+/* `p` is a row from repo.paymentDetails plus its formatted amount and item. */
+export function transferInstructionsMessage(p, instructions) {
+  return { to: p.email, subject: `How to pay for ${p.item} — ${p.reference}`, text: [
+    `Please send ${p.amountText} for ${p.item} (${p.org_name}).`, "",
+    instructions, "",
+    `Payment reference: ${p.reference}`, "",
+    "Put that reference on the transfer. It is how your payment is matched to",
+    "your account, which is updated once EEIS sees the money arrive.", "",
+    "— Verda"].join("\n") };
+}
+
+export function transferStartedMessage(p, to) {
+  return { to, subject: `Transfer expected: ${p.amountText}, ${p.reference}`, text: [
+    "A customer has chosen to pay by transfer.", "",
+    `Customer:  ${p.org_name} (${p.email})`,
+    `Item:      ${p.item}`,
+    `Amount:    ${p.amountText}`,
+    `Reference: ${p.reference}`, "",
+    "When the money is in the account, run this on the server:", "",
+    `npm run settle -- ${p.reference} --received "<bank reference>"`].join("\n") };
+}
+
+export function paymentReceivedMessage(p) {
+  return { to: p.email, subject: `Payment received — ${p.reference}`, text: [
+    `We have received ${p.amountText} for ${p.item} (${p.org_name}).`, "",
+    p.note ? "EEIS will contact you about how it is applied to your account."
+      : "It is on your account now. The receipt is under Credits & Billing.", "",
+    `Reference: ${p.reference}`, "", "— Verda"].join("\n") };
+}
+
 export function shareMessage({ to, label, siteName, period, url, expiresOn }) {
   const text = [
     `${label || "A Verda user"} has shared a compliance report with you.`,

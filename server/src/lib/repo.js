@@ -357,6 +357,13 @@ export async function paymentByReference(reference) {
   return one(`select * from payments where reference = $1`, [String(reference || "")]);
 }
 
+/* For EEIS and for emails: a payment with who it is from. No orgId, because the
+   callers are the operator's command line and code already holding the row. */
+const DETAILS = `select p.*, o.name as org_name, u.email, u.name as user_name
+  from payments p join orgs o on o.id = p.org_id left join users u on u.id = p.user_id`;
+export const paymentDetails = (id) => one(`${DETAILS} where p.id = $1`, [id]);
+export const pendingPayments = () => query(`${DETAILS} where p.status = 'pending' order by p.created_at`);
+
 /* A failed attempt is not the end: the buyer can retry on the same checkout
    page, under the same reference. So 'failed' can still become 'succeeded';
    'succeeded' never becomes anything else. */
