@@ -31,6 +31,14 @@ const { chromium } = require('playwright');
     title: document.title
   }));
   console.log('shell:', JSON.stringify(shell));
+  // A real phone profile, not a narrow desktop window: only this notices a
+  // missing viewport tag.
+  const phone = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const pp = await phone.newPage();
+  await pp.goto(target);
+  await pp.waitForTimeout(500);
+  if (!(await pp.isVisible('#nav-toggle'))) errs.push('PHONE — the bottom bar is not showing');
+  await phone.close();
   if (!shell.nav) errs.push('BLANK PAGE — no nav items rendered');
   if (shell.mainLen < 50) errs.push('BLANK PAGE — main is empty');
   if (!shell.hasCountry) errs.push('country-select missing from built shell');

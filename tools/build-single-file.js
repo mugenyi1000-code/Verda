@@ -133,7 +133,12 @@ if (missing.length) {
 }
 
 
-const html = `<title>Verda EHS Platform</title>
+const html = `<!DOCTYPE html>
+<meta charset="utf-8" />
+<title>Verda EHS Platform</title>
+<!-- Without this a phone lays the page out 980px wide and never sees the
+     phone layout at all. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#1f7a4d" />
 <!-- Inline, because a single file has nowhere to fetch an icon from. A host
      that supplies its own tab icon simply overrides this. -->
