@@ -7211,7 +7211,7 @@
         <div class="card">
           <h3>Why this is defensible</h3>
           <ul class="checklist">
-            <li>Coverage: ${S.industries.length} sectors with real checklists, not one vertical.</li>
+            <li>Coverage: ${VERDA_SEED.industries.length} sectors with real checklists, not one vertical.</li>
             <li>Two reporting frameworks — national (NEMA-style) and IFC PS1–PS8 for lender-financed clients.</li>
             <li>Works offline on remote sites, which most cloud EHS tools do not.</li>
             <li>Five languages, so it travels beyond one market.</li>
