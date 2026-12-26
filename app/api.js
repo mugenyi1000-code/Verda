@@ -151,6 +151,17 @@
       spend: (orgId, key, action) => call("POST", `/api/orgs/${orgId}/credits/spend`, { key, action })
     },
 
+    voice: {
+      // Public: the poster's code, or the reporter's own code, is enough.
+      site: (code) => call("GET", `/api/voice/${encodeURIComponent(code)}`),
+      submit: (code, d) => call("POST", `/api/voice/${encodeURIComponent(code)}`, d),
+      track: (tracking) => call("POST", "/api/voice-track", { tracking }),
+      list: (orgId) => call("GET", `/api/orgs/${orgId}/concerns`),
+      enable: (orgId, siteId) => call("POST", `/api/orgs/${orgId}/sites/${siteId}/voice`),
+      disable: (orgId, siteId) => call("DELETE", `/api/orgs/${orgId}/sites/${siteId}/voice`),
+      answer: (orgId, id, d) => call("PATCH", `/api/orgs/${orgId}/concerns/${id}`, d)
+    },
+
     /* Capability links for regulators and lenders, who have no account and
        should not need one to read a report that was submitted to them. */
     shares: {

@@ -100,6 +100,13 @@ export function passwordResetMessage({ to, name, url, hours }) {
   return { to, subject: "Reset your Verda password", text };
 }
 
+export function concernMessage({ to, siteName, url }) {
+  return { to, subject: `A concern was raised about ${siteName}`, text: [
+    `Someone has used the Community Voice poster at ${siteName}.`, "",
+    "Read and answer it here:", "", url, "",
+    "They can see whether you have acknowledged it.", "", "— Verda"].join("\n") };
+}
+
 /* `p` is a row from repo.paymentDetails plus its formatted amount and item. */
 export function transferInstructionsMessage(p, instructions) {
   return { to: p.email, subject: `How to pay for ${p.item} — ${p.reference}`, text: [

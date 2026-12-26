@@ -905,7 +905,7 @@ td .empty-state { padding: 26px 16px; }
    someone who has never seen it. */
 body.standalone #sidebar,
 body.standalone > header,
-body.standalone .app-footer { display: none; }
+body.standalone .app-footer, body.standalone #tabbar, body.standalone #nav-scrim { display: none; }
 body.standalone .layout { display: block; }
 body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-width: none; }
 
@@ -949,6 +949,150 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
   .shared-card .photo-card img { max-height: 7cm; object-fit: contain; }
 }
 
+/* ===========================================================================
+   DARK GROUND, LIGHT WORK
+   The frame around the work is dark and the work itself is light, so the eye
+   goes to the page. Contour lines are the one decorative idea, used on the
+   four surfaces that open something: hero, pulse, drill and the public page.
+   ======================================================================== */
+:root {
+  --deep: color-mix(in srgb, var(--solid-1) 48%, #050d09);
+  --deep-2: color-mix(in srgb, var(--solid-1) 82%, #050d09);
+  --lime: #b9e769;
+}
+:root[data-theme="ocean"] { --lime: #7fe0e6; }
+:root[data-theme="amber"] { --lime: #ffd27a; }
+:root[data-theme="slate"] { --lime: #9ccbf5; }
+
+.terrain { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--lime); opacity: .34; pointer-events: none; }
+
+#sidebar { background: var(--deep); border-right: 0; }
+#sidebar .nav-group-title { color: rgba(255,255,255,.62); }
+#sidebar .nav-item { color: rgba(255,255,255,.86); }
+#sidebar .nav-item:hover { background: rgba(255,255,255,.08); }
+#sidebar .nav-item.active { background: rgba(255,255,255,.13); color: #fff; border-left-color: var(--lime); }
+#sidebar a:focus-visible, #tabbar :focus-visible, .pulse :focus-visible, .hero-lg :focus-visible,
+.drill :focus-visible, .voice-page header :focus-visible { outline-color: var(--lime); }
+.brand .logo { background: var(--deep); color: var(--lime); }
+
+.hero-lg, .pulse, .drill, .sig.sig-dark, .voice-page header {
+  background: radial-gradient(ellipse 70% 100% at 95% 0%, var(--deep-2), transparent 70%), var(--deep); color: #fff;
+}
+.hero-lg::before, .hero-lg::after { display: none; }
+.hero-lg > .terrain, .sig > .terrain { position: absolute; }
+.hero-lg h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); }
+.btn-invert { background: var(--lime); border-color: var(--lime); color: #0b1611; }
+.btn-invert:hover { background: #fff; border-color: #fff; color: #0b1611; }
+
+.pulse, .drill { position: relative; overflow: hidden; border-radius: var(--r-feature); margin-bottom: 20px; }
+.pulse { display: flex; align-items: center; gap: 38px; padding: 36px 40px; }
+.pulse > :not(.terrain), .drill > :not(.terrain), .sig > :not(.terrain) { position: relative; }
+.pulse h1 { color: #fff; font-size: clamp(1.6rem, 3.4vw, 2.3rem); margin: 0 0 8px; }
+.pulse p { margin: 0 0 20px; opacity: .9; }
+.pulse .pulse-hello { margin-bottom: 6px; color: var(--lime); font-weight: 600; opacity: 1; }
+.pulse-ring { position: relative; width: 158px; flex-shrink: 0; }
+.pulse-ring svg { display: block; transform: rotate(-90deg); }
+.pulse-ring circle { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 9; }
+.pulse-ring .on { stroke: var(--lime); }
+.pulse-ring .on.late { stroke: #fab219; }
+.pulse-ring div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.pulse-ring strong { font: 500 2.1rem/1 var(--font-data); letter-spacing: -.05em; }
+.pulse-ring span { font-size: .8rem; opacity: .85; margin-top: 4px; }
+
+.attention { list-style: none; margin: 10px 0 14px; padding: 0; }
+.attention li { border-top: 1px solid var(--line); }
+.attention li:first-child { border-top: 0; }
+.attention li > * { display: flex; align-items: center; gap: 12px; padding: 11px 4px; color: var(--text); text-decoration: none; flex-wrap: wrap; }
+.attention li > a:hover { background: var(--surface-2); }
+.attention-what { flex: 1 1 200px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.attention-what small { display: block; color: var(--muted); font-weight: 400; }
+.tag { font-size: .75rem; font-weight: 600; color: var(--brand-1); background: var(--brand-3); border-radius: 5px; padding: 3px 8px; }
+
+.signature { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 16px; margin-top: 16px; }
+.sig { position: relative; overflow: hidden; display: block; padding: 24px; border-radius: var(--r-feature); text-decoration: none;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); transition: transform .18s ease, box-shadow .18s ease; }
+.sig:hover { transform: translateY(-3px); box-shadow: var(--shadow-float); }
+.sig .icon { width: 28px; height: 28px; color: var(--brand-1); }
+.sig h3 { margin: 34px 0 6px; font-size: 1.2rem; }
+.sig p { margin: 0; color: var(--muted); }
+.sig.sig-dark { border: 0; color: #fff; }
+.sig-dark h3 { color: #fff; font-size: 1.5rem; }
+.sig-dark p { color: rgba(255,255,255,.86); }
+.sig-dark .icon { color: var(--lime); }
+@media (max-width: 900px) { .signature { grid-template-columns: 1fr; } .sig h3 { margin-top: 16px; } }
+
+.drill { padding: 30px 40px 26px; min-height: 480px; display: flex; flex-direction: column; }
+.drill h1 { color: #fff; font-size: clamp(1.35rem, 3.2vw, 2.1rem); line-height: 1.25; max-width: 28ch; margin: 0 0 12px; }
+.drill-top { display: flex; justify-content: space-between; font-family: var(--font-data); font-size: .86rem; }
+.drill-bar { height: 4px; background: rgba(255,255,255,.16); border-radius: 4px; margin: 12px 0 34px; }
+.drill-bar i { display: block; height: 100%; background: var(--lime); border-radius: 4px; }
+.drill-who { color: var(--lime); font-weight: 600; margin: 0 0 8px; }
+.drill-hint { opacity: .82; margin: 0 0 28px; }
+.drill-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; }
+.drill-answers .btn { min-height: 54px; justify-content: center; text-align: center; background: var(--deep); }
+/* Touch screens keep :hover after a tap, which would look like a chosen answer. */
+@media (hover: hover) { .drill-answers .btn:hover { background: #fff; color: #0b1611; } }
+@media (hover: none) { .drill-answers .btn:hover { background: var(--deep); border-color: rgba(255,255,255,.42); color: #fff; } }
+.drill-foot { margin: 16px 0 0; }
+.drill-foot button { background: none; border: 0; color: rgba(255,255,255,.85); text-decoration: underline; cursor: pointer; font: inherit; padding: 10px 16px 10px 0; }
+
+.concern { border-top: 1px solid var(--border); padding: 16px 0; }
+.concern header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.concern-body { white-space: pre-line; margin: 10px 0; overflow-wrap: anywhere; }
+
+.voice-page { min-height: 100vh; background: var(--bg); font-size: 16px; }
+.voice-page header { position: relative; overflow: hidden; padding: 18px 20px 30px; }
+.voice-page header > :not(.terrain), .voice-body { position: relative; max-width: 560px; margin-left: auto; margin-right: auto; }
+.voice-page header h1 { color: #fff; margin-top: 4px; margin-bottom: 0; }
+.voice-page header p { margin-top: 26px; margin-bottom: 0; color: var(--lime); font-weight: 600; }
+.voice-langs { display: flex; gap: 8px; }
+.voice-langs button { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid rgba(255,255,255,.4); background: var(--deep); color: #fff; font: inherit; cursor: pointer; }
+.voice-langs button[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: #0b1611; font-weight: 600; }
+.voice-body { padding: 20px; }
+.voice-body label, .voice-body legend { font-size: .95rem; color: var(--text); font-weight: 600; }
+.voice-body input, .voice-body textarea { font-size: 16px; }
+.voice-body fieldset { border: 0; padding: 0; margin: 16px 0; }
+.voice-cats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.voice-cats label { margin: 0; position: relative; }
+.voice-cats input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.voice-cats span { display: flex; align-items: center; min-height: 50px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-weight: 500; }
+.voice-cats input:checked + span { border-color: var(--brand-1); background: var(--brand-3); box-shadow: inset 0 0 0 1px var(--brand-1); }
+.voice-cats input:focus-visible + span { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+.voice-send { width: 100%; min-height: 52px; justify-content: center; font-size: 1.05rem; }
+.voice-msg { color: var(--warn); }
+.voice-code { font: 600 1.7rem/1.3 var(--font-data); background: var(--surface); border: 2px dashed var(--brand-1); border-radius: 12px; padding: 16px; text-align: center; }
+.voice-body summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+
+/* ---- Phones: a bar at the thumb, and the sidebar as a drawer ---- */
+#tabbar, #nav-scrim, .nav-picks { display: none; }
+@media (max-width: 900px) {
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  body.standalone { padding-bottom: 0; }
+  #tabbar { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--deep); padding-bottom: env(safe-area-inset-bottom); }
+  #tabbar a, #tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 60px; min-width: 0; padding: 4px 2px;
+    background: none; border: 0; color: rgba(255,255,255,.78); font: 500 .72rem/1.1 var(--font-ui); text-decoration: none; text-align: center; cursor: pointer; }
+  #tabbar .active, .nav-open #tabbar button { color: var(--lime); }
+  #tabbar .icon { width: 21px; height: 21px; }
+  .nav-open #sidebar { display: block; position: fixed; inset: 0 18% 0 0; width: auto; z-index: 39; padding-bottom: 90px; }
+  .nav-open #sidebar .nav-item { min-height: 44px; }
+  .nav-picks { display: grid; gap: 8px; margin: 4px 4px 20px; }
+  .nav-picks select { margin: 0; min-height: 44px; }
+  .nav-open #nav-scrim { display: block; position: fixed; inset: 0; z-index: 38; background: rgba(5,13,9,.55); }
+  .nav-open { overflow: hidden; }
+}
+@media (max-width: 620px) {
+  /* One row. The pickers are in the menu drawer (see buildNav). */
+  .topbar, .topbar-right { flex-wrap: nowrap; }
+  .topbar .brand .small, .topbar-right > select, #topbar-auth .muted { display: none; }
+  #topbar-auth { display: flex; gap: 6px; }
+  #topbar-auth .btn { padding: 8px 10px; font-size: .8rem; }
+  .pulse { flex-direction: column; align-items: flex-start; gap: 22px; padding: 26px 22px; }
+  .pulse-ring { width: 124px; }
+  .drill { padding: 22px 20px; min-height: calc(100vh - 190px); }
+  .drill-answers { grid-template-columns: 1fr; }
+}
+
 </style>
 
   <header class="topbar">
@@ -984,6 +1128,9 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
     <nav id="sidebar"></nav>
     <main id="main"></main>
   </div>
+
+  <div id="nav-scrim"></div>
+  <nav id="tabbar" aria-label="Main"></nav>
 
   <footer class="app-footer">Verda — a compliance monitoring platform by EEIS. <span id="footer-where">Your data is saved in this browser.</span></footer>
   <!-- Set window.VERDA_API to a server URL to use a backend; with it unset
@@ -1146,6 +1293,17 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
       spend: (orgId, key, action) => call("POST", `/api/orgs/${orgId}/credits/spend`, { key, action })
     },
 
+    voice: {
+      // Public: the poster's code, or the reporter's own code, is enough.
+      site: (code) => call("GET", `/api/voice/${encodeURIComponent(code)}`),
+      submit: (code, d) => call("POST", `/api/voice/${encodeURIComponent(code)}`, d),
+      track: (tracking) => call("POST", "/api/voice-track", { tracking }),
+      list: (orgId) => call("GET", `/api/orgs/${orgId}/concerns`),
+      enable: (orgId, siteId) => call("POST", `/api/orgs/${orgId}/sites/${siteId}/voice`),
+      disable: (orgId, siteId) => call("DELETE", `/api/orgs/${orgId}/sites/${siteId}/voice`),
+      answer: (orgId, id, d) => call("PATCH", `/api/orgs/${orgId}/concerns/${id}`, d)
+    },
+
     /* Capability links for regulators and lenders, who have no account and
        should not need one to read a report that was submitted to them. */
     shares: {
@@ -1176,6 +1334,2306 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
   if (typeof window !== "undefined") window.VerdaApi = VerdaApi;
   if (typeof module !== "undefined" && module.exports) module.exports = VerdaApi;
 })();
+
+</script>
+<script>
+//---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+(function (factory) {
+  if (typeof define === 'function' && define.amd) {
+      define([], factory);
+  } else if (typeof exports === 'object') {
+      module.exports = factory();
+  }
+}(function () {
+    return qrcode;
+}));
 
 </script>
 <script>
@@ -3371,7 +5829,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
 
   // ---- Translations (partial coverage — nav & key UI strings) ------------
   translations: {
-    en: { app_name: "Verda", tagline: "Environmental, Health & Safety Compliance — Simplified.",
+    en: { app_name: "Verda", drill: "Inspector Drill", concerns: "Community Voice", menu: "Menu", tagline: "Environmental, Health & Safety Compliance — Simplified.",
       nav_monitor: "Monitor", nav_manage: "Manage", nav_grow: "Grow", nav_free: "Free tools",
       screening: "Project Screening", monitors: "Find a Monitor", toolbox: "Calculators & Converters",
       dashboard: "Dashboard", reporting: "Verda Reporting", esia: "ESIA Reporting", tor: "Terms of Reference",
@@ -3383,7 +5841,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Credits & Billing", skills: "Skills Advisor",
       resources: "Resources Hub", supplies: "Supplies & Hire", iec: "IEC Materials", solutions: "Solutions",
       login: "Log in", signup: "Free Sign Up", logout: "Log out" },
-    sw: { app_name: "Verda", tagline: "Uzingatiaji wa Mazingira, Afya na Usalama — Kwa Urahisi.",
+    sw: { app_name: "Verda", drill: "Zoezi la Ukaguzi", concerns: "Sauti ya Jamii", menu: "Menyu", tagline: "Uzingatiaji wa Mazingira, Afya na Usalama — Kwa Urahisi.",
       nav_monitor: "Fuatilia", nav_manage: "Simamia", nav_grow: "Kua", nav_free: "Zana za bure",
       screening: "Uchunguzi wa Mradi", monitors: "Tafuta Mkaguzi", toolbox: "Vikokotoo na Vibadilishaji",
       dashboard: "Dashibodi", reporting: "Ripoti ya Verda", esia: "Ripoti ya ESIA", tor: "Hadidu za Rejea",
@@ -3395,7 +5853,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Mikopo na Malipo", skills: "Mshauri wa Ujuzi",
       resources: "Kituo cha Rasilimali", supplies: "Vifaa na Ukodishaji", iec: "Nyenzo za IEC", solutions: "Suluhisho",
       login: "Ingia", signup: "Jisajili Bure", logout: "Toka" },
-    fr: { app_name: "Verda", tagline: "Conformité Environnementale, Santé & Sécurité — Simplifiée.",
+    fr: { app_name: "Verda", drill: "Exercice d'inspection", concerns: "Voix de la communauté", menu: "Menu", tagline: "Conformité Environnementale, Santé & Sécurité — Simplifiée.",
       nav_monitor: "Surveiller", nav_manage: "Gérer", nav_grow: "Développer", nav_free: "Outils gratuits",
       screening: "Présélection de projet", monitors: "Trouver un expert", toolbox: "Calculateurs et convertisseurs",
       dashboard: "Tableau de bord", reporting: "Rapport Verda", esia: "Rapport EIES", tor: "Termes de Référence",
@@ -3407,7 +5865,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Crédits et Facturation", skills: "Conseiller en Compétences",
       resources: "Centre de Ressources", supplies: "Fournitures et Location", iec: "Matériel IEC", solutions: "Solutions",
       login: "Connexion", signup: "Inscription Gratuite", logout: "Déconnexion" },
-    pt: { app_name: "Verda", tagline: "Conformidade Ambiental, Saúde e Segurança — Simplificada.",
+    pt: { app_name: "Verda", drill: "Simulacro de Inspeção", concerns: "Voz da Comunidade", menu: "Menu", tagline: "Conformidade Ambiental, Saúde e Segurança — Simplificada.",
       nav_monitor: "Monitorar", nav_manage: "Gerir", nav_grow: "Crescer", nav_free: "Ferramentas gratuitas",
       screening: "Triagem de Projeto", monitors: "Encontrar um Monitor", toolbox: "Calculadoras e Conversores",
       dashboard: "Painel", reporting: "Relatório Verda", esia: "Relatório AIAS", tor: "Termos de Referência",
@@ -3419,7 +5877,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Créditos e Faturação", skills: "Conselheiro de Competências",
       resources: "Centro de Recursos", supplies: "Suprimentos e Aluguer", iec: "Materiais IEC", solutions: "Soluções",
       login: "Entrar", signup: "Inscrição Gratuita", logout: "Sair" },
-    zh: { app_name: "Verda", tagline: "环境、健康与安全合规 — 化繁为简。",
+    zh: { app_name: "Verda", drill: "检查演练", concerns: "社区之声", menu: "菜单", tagline: "环境、健康与安全合规 — 化繁为简。",
       nav_monitor: "监控", nav_manage: "管理", nav_grow: "拓展", nav_free: "免费工具",
       screening: "项目筛查", monitors: "查找监测机构", toolbox: "计算器与换算器",
       dashboard: "仪表板", reporting: "Verda 报告", esia: "环境社会影响评价报告", tor: "职责范围 (ToR)",
@@ -15192,6 +17650,9 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       training: [],
       monitors: [],           // practitioners and firms, with the capacities they registered
       screening: null,        // the free screening tool's working answers
+      drill: null,            // the inspector drill in progress, or its result
+      drills: [],
+      voice: { sites: [], concerns: [], cache: null },
       ui: { checklistIndustry: null, clientId: null, kpiClient: "" },
       platformRevenue: null
     };
@@ -15201,7 +17662,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
   // Saved states from before these registers existed must not crash on load.
   if (!state.ui || typeof state.ui !== "object") state.ui = {};
   if (!state.docs || typeof state.docs !== "object") state.docs = {};
-  ["subcontractors", "workforce", "equipment", "pendingSpends", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
+  ["subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
 
   function load() {
     try {
@@ -15219,6 +17680,9 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
 
   /* ---------------------------- ICONS (inline SVG, no external deps) ---------------------------- */
   const ICON_PATHS = {
+    drill: '<path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8 7.5 10 4.4-2 7.5-5.4 7.5-10v-6L12 2.5Z"/><path d="M12 8v4.5l3 1.8"/>',
+    concerns: '<path d="M4 4.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8.5L7 20.5v-4H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M8 9h8M8 12.5h5"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     // a stamped page — terms of reference, the document that is approved first
     tor: '<path d="M6 2.5h9l3.5 3.5V21a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z"/><path d="M15 2.5V6h3.5"/><path d="M9 11h6M9 14.5h6"/><circle cx="12" cy="18.5" r="2"/>',
     // calipers over a gauge — measurement and examination
@@ -15478,6 +17942,8 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     { id: "audits", group: "monitor", label: () => T().audits, render: renderAudits },
     { id: "inspections", group: "monitor", label: () => T().inspections, render: renderInspections },
     { id: "records", group: "monitor", label: () => T().records, render: renderRecords },
+    { id: "drill", group: "monitor", label: () => T().drill, render: renderDrill },
+    { id: "concerns", group: "monitor", label: () => T().concerns, render: renderConcerns },
     { id: "maps", group: "monitor", label: () => T().maps, render: renderMaps },
 
     // Manage — the programmes and deliverables that follow from it
@@ -15516,12 +17982,24 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       { id: "manage", label: T().nav_manage },
       { id: "grow", label: T().nav_grow }
     ];
+    buildTabbar();
     const nav = document.getElementById("sidebar");
     nav.innerHTML = groups.map(g => `
       <div class="nav-group">
         <div class="nav-group-title">${g.label}</div>
         ${SECTIONS.filter(s => s.group === g.id).map(s => `<a href="#/${s.id}" class="nav-item" data-id="${s.id}">${icon(s.id)}<span>${s.label()}</span></a>`).join("")}
       </div>`).join("");
+    /* The phone's top bar has no room for the three pickers, so the drawer
+       carries copies that drive the originals. */
+    const picks = h(`<div class="nav-picks"></div>`);
+    ["country-select", "lang-select", "theme-select"].forEach(id => {
+      const real = document.getElementById(id), copy = real.cloneNode(true);
+      copy.removeAttribute("id"); copy.setAttribute("aria-label", real.title);
+      copy.value = real.value;
+      copy.addEventListener("change", () => { real.value = copy.value; real.dispatchEvent(new Event("change")); });
+      picks.appendChild(copy);
+    });
+    nav.prepend(picks);
   }
 
   /* Picture for each sector family on the dashboard's coverage grid. */
@@ -15536,7 +18014,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
   /* Which illustration heads each module page. Dashboard is excluded — it
      leads with the hero and the pillar gallery instead. */
   const SECTION_ILLUS = {
-    analytics: "governance", incidents: "safety", risk: "safety", audits: "audit",
+    drill: "audit", concerns: "people", analytics: "governance", incidents: "safety", risk: "safety", audits: "audit",
     inspections: "audit", tor: "documents",
     records: "people", maps: "sitemap", actions: "audit", reporting: "documents",
     esia: "wildlife", training: "training", workflows: "governance", clients: "people",
@@ -15552,7 +18030,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     const name = SECTION_ILLUS[sectionId];
     if (!name) return;
     const h1 = main.querySelector("h1");
-    if (!h1 || h1.closest(".hero")) return;
+    if (!h1 || h1.closest(".hero, .drill, .pulse")) return;
 
     const wrap = document.createElement("div");
     wrap.className = "page-header";
@@ -15571,7 +18049,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     return SECTIONS.some(s => s.id === h) ? h : "dashboard";
   }
 
-  /* Two routes are not sections: they are standalone pages reached from a link
+  /* Three routes are not sections: they are standalone pages reached from a link
      in an email, by people who may have no account at all. They take over the
      whole window rather than appearing inside the app shell — a district
      officer opening a shared report should not be looking at somebody else's
@@ -15579,9 +18057,9 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
   function standaloneRoute() {
     const raw = location.hash.replace(/^#\//, "");
     const [path, qs] = raw.split("?");
-    if (path !== "shared" && path !== "reset") return null;
+    if (path !== "shared" && path !== "reset" && path !== "voice") return null;
     const params = new URLSearchParams(qs || "");
-    return { path, token: params.get(path === "shared" ? "t" : "token") || "" };
+    return { path, token: params.get({ shared: "t", voice: "s" }[path] || "token") || "" };
   }
 
   function route() {
@@ -15591,12 +18069,17 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       const main = document.getElementById("main");
       main.innerHTML = "";
       if (standalone.path === "shared") renderSharedReport(main, standalone.token);
+      else if (standalone.path === "voice") renderVoicePublic(main, standalone.token);
       else renderPasswordReset(main, standalone.token);
       return;
     }
     document.body.classList.remove("standalone");
     const id = currentSectionId();
-    document.querySelectorAll(".nav-item").forEach(a => a.classList.toggle("active", a.dataset.id === id));
+    closeNav();
+    document.querySelectorAll(".nav-item, #tabbar a").forEach(a => {
+      a.classList.toggle("active", a.dataset.id === id);
+      if (a.dataset.id === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
     const section = SECTIONS.find(s => s.id === id);
     const main = document.getElementById("main");
     main.innerHTML = "";
@@ -15917,6 +18400,405 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     });
   }
 
+  /* ============================ TERRAIN ART ============================
+     Contour lines, drawn rather than photographed: they follow the theme, cost
+     about two kilobytes, and work with no signal. Fixed seed, so the page does
+     not redraw itself differently on every visit. */
+  function terrain() {
+    const ring = (cx, cy, r, k) => {
+      const pts = [];
+      for (let i = 0; i < 28; i++) {
+        const a = i / 28 * Math.PI * 2;
+        const w = r * (1 + .16 * Math.sin(3 * a + k) + .09 * Math.sin(5 * a - k * 1.7));
+        pts.push([cx + Math.cos(a) * w * 1.5, cy + Math.sin(a) * w * .82]);
+      }
+      const mid = (p, q) => `${((p[0] + q[0]) / 2).toFixed(0)} ${((p[1] + q[1]) / 2).toFixed(0)}`;
+      return `M${mid(pts[27], pts[0])}` + pts.map((p, i) =>
+        `Q${p[0].toFixed(0)} ${p[1].toFixed(0)} ${mid(p, pts[(i + 1) % 28])}`).join("") + "Z";
+    };
+    const hill = (cx, cy, n, step, k) => Array.from({ length: n }, (_, i) =>
+      `<path d="${ring(cx + i * 3, cy - i * 2, 14 + i * step, k + i * .13)}" opacity="${(.75 - i / n * .6).toFixed(2)}"${i % 4 === 3 ? ' stroke-width="2"' : ""}/>`).join("");
+    return `<svg class="terrain" viewBox="0 0 900 460" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="1">${hill(660, 170, 15, 21, .4)}${hill(330, 420, 8, 19, 2.1)}</g></svg>`;
+  }
+
+  /* ============================ SITE PULSE =============================
+     Every dated obligation in every register, in one list. The figure on the
+     ring is a count anyone can check — on time out of tracked — not a score. */
+  function obligations() {
+    const out = [];
+    const add = (kind, link, what, site, due) => {
+      const days = daysUntil(due);
+      if (days === null || Number.isNaN(days)) return;    // "TBD", or never dated
+      out.push({ kind, link, what, site: site || "", due, days });
+    };
+    state.actions.filter(a => a.status !== "Closed").forEach(a => add("Action", "actions", a.title, a.client, a.due));
+    state.clients.forEach(c => add("Permit", "clients", "Permit renewal", c.name, c.permitExpiry));
+    state.equipment.forEach(e => {
+      const r = VERDA_SEED.inspectionRegimes[e.regime];
+      if (r) add("Inspection", "inspections", `${e.assetId} — ${r.inspection}`, e.client, addInterval(e.last, r.every, r.unit));
+    });
+    /* A refresher replaces the old certificate, so only the latest per person
+       and course counts. */
+    const latest = new Map();
+    state.training.forEach(t => {
+      const k = `${t.person}|${t.course}|${t.client}`;
+      if (!latest.has(k) || latest.get(k).expires < t.expires) latest.set(k, t);
+    });
+    latest.forEach(t => add("Training", "training", `${t.person} — ${t.course}`, t.client, t.expires));
+    state.subcontractors.forEach(s => add("Insurance", "clients", `${s.name} — insurance`, s.client, s.insurance));
+    concernRows().filter(c => c.status !== "resolved").forEach(c =>
+      add("Community", "concerns", c.status === "new" ? "Concern waiting to be acknowledged" : "Concern waiting for an answer",
+        c.site, addDays(c.createdAt, c.status === "new" ? 7 : 30)));
+    return out.sort((a, b) => a.days - b.days);
+  }
+  const dueText = (d) => d < 0 ? `${-d} day${d === -1 ? "" : "s"} overdue` : d === 0 ? "due today" : `in ${d} day${d === 1 ? "" : "s"}`;
+
+  function morningBrief(list) {
+    const late = list.filter(o => o.days < 0), soon = list.filter(o => o.days >= 0 && o.days <= 7);
+    const row = (o) => `• ${o.what}${o.site ? ` (${o.site})` : ""}: ${dueText(o.days)}`;
+    const block = (title, rows) => rows.length
+      ? [`*${title} (${rows.length})*`, ...rows.slice(0, 8).map(row), ...(rows.length > 8 ? [`…and ${rows.length - 8} more`] : []), ""] : [];
+    return [`*Morning brief, ${today()}*`, "", ...block("Overdue", late), ...block("Due this week", soon),
+      ...(late.length || soon.length ? [] : ["Nothing overdue and nothing due this week.", ""]), "From Verda"].join("\n");
+  }
+
+  function pulsePanel() {
+    const list = obligations();
+    const late = list.filter(o => o.days < 0).length, soon = list.filter(o => o.days >= 0 && o.days <= 30).length;
+    const ok = list.length - late, pct = list.length ? Math.round(ok / list.length * 100) : 0;
+    const C = 2 * Math.PI * 52;
+    return `
+      <div class="pulse">${terrain()}
+        <div class="pulse-ring" role="img" aria-label="${list.length ? `${ok} of ${list.length} obligations on time` : "Nothing tracked yet"}">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>
+            ${list.length ? `<circle class="on ${late ? "late" : ""}" cx="60" cy="60" r="52" stroke-dasharray="${(C * ok / list.length).toFixed(1)} ${C.toFixed(1)}"/>` : ""}</svg>
+          <div aria-hidden="true"><strong>${list.length ? pct + "%" : "—"}</strong><span>on time</span></div>
+        </div>
+        <div class="pulse-text">
+          <p class="pulse-hello">Welcome back, ${esc(state.user.name || "")}</p>
+          <h1>${!list.length ? "Nothing is being tracked yet." : late ? `${late} thing${late === 1 ? " needs" : "s need"} you today.` : "Everything is on time."}</h1>
+          <p>${list.length ? `${ok} of ${list.length} dated obligations are on time. ${soon} fall due in the next 30 days.`
+            : "Add a site, a permit date, a machine or an action, and its deadline appears here."}</p>
+          <div class="hero-cta">
+            <button class="btn btn-invert" id="pulse-brief">Send the morning brief</button>
+            <a class="btn btn-on-dark" href="#/drill">Run an inspector drill</a>
+          </div>
+        </div>
+      </div>
+      ${list.length ? `<div class="card"><h3>What needs attention first</h3><ul class="attention">${list.slice(0, 6).map(o => `
+        <li><a href="#/${o.link}"><span class="tag">${esc(o.kind)}</span>
+          <span class="attention-what">${esc(o.what)}${o.site ? `<small>${esc(o.site)}</small>` : ""}</span>
+          ${statusBadge(esc(dueText(o.days)), o.days < 0 ? "critical" : o.days <= 30 ? "warning" : "good")}</a></li>`).join("")}</ul></div>` : ""}`;
+  }
+
+  function openBrief() {
+    const text = morningBrief(obligations());
+    const overlay = h(`<div class="modal-overlay"><div class="modal"><h2>Morning brief</h2>
+      <p class="muted small">Edit it first if you like. WhatsApp opens with the message ready, and you choose who gets it.</p>
+      <textarea rows="12" aria-label="Morning brief">${esc(text)}</textarea>
+      <div class="modal-actions"><a class="btn btn-primary" target="_blank" rel="noopener">Open in WhatsApp</a>
+        <button class="btn" data-copy>Copy</button><button class="btn btn-ghost" data-close>Close</button></div></div></div>`);
+    const area = overlay.querySelector("textarea"), wa = overlay.querySelector("a");
+    const link = () => { wa.href = "https://wa.me/?text=" + encodeURIComponent(area.value); };
+    link(); area.addEventListener("input", link);
+    overlay.querySelector("[data-copy]").addEventListener("click", (e) => copyInto(e.target, area.value, area));
+    overlay.querySelector("[data-close]").addEventListener("click", () => overlay.remove());
+    document.body.appendChild(overlay);
+  }
+  async function copyInto(btn, text, field) {
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+    catch { if (field) { field.focus(); field.select(); } btn.textContent = field ? "Selected: copy it now" : "Could not copy"; }
+  }
+
+  /* ========================== INSPECTOR DRILL ==========================
+     An unannounced visit goes wrong at "show me", not at "do you have". Ten
+     requests drawn from this country's permit register and this sector's
+     checklist; whatever cannot be produced becomes a corrective action. */
+  const DRILL_ANSWERS = [
+    { id: "ready", label: "Here it is", status: "good" },
+    { id: "lost", label: "We have it, but can't produce it now", status: "warning" },
+    { id: "none", label: "We don't have it", status: "critical" },
+    { id: "na", label: "Doesn't apply here", status: "neutral" }
+  ];
+  const sample = (list, n) => {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a.slice(0, n);
+  };
+  function drillQuestions(countryId, industryId) {
+    const S = VERDA_SEED, c = S.countries.find(x => x.id === countryId) || S.countries[0];
+    const ind = S.industries.find(x => x.id === industryId) || S.industries[0];
+    const scene = sample(S.emergencyScenarios, 1)[0];
+    return [
+      ...sample(c.permits, 4).map(p => ({ who: p.authority, ask: `Show me: ${p.permit}`, hint: `When it is needed: ${p.when}`, item: p.permit })),
+      ...sample(ind.checklist, 5).map(x => ({ who: "Site walk", ask: `Show me the evidence for this: ${x}`, hint: `From the ${ind.name} checklist`, item: x })),
+      { who: "Emergency", ask: `"${typeof scene === "string" ? scene : scene.name}." Who does what in the first five minutes, and where is the record of your last drill?`,
+        hint: "Ask someone on shift, not the manager", item: "Emergency response roles and drill record" }
+    ];
+  }
+  const drillGaps = (d) => d.questions.filter(q => q.answer === "lost" || q.answer === "none");
+
+  function renderDrill(main) {
+    const S = VERDA_SEED, d = state.drill;
+    const again = () => { main.innerHTML = ""; renderDrill(main); addPageHeaderIllustration(main, "drill"); };
+    if (d && d.at < d.questions.length) {
+      const q = d.questions[d.at];
+      main.appendChild(h(`<section><div class="drill">${terrain()}
+        <div class="drill-top"><span>${esc(d.site)}</span><span>${d.at + 1} / ${d.questions.length}</span></div>
+        <div class="drill-bar"><i style="width:${d.at / d.questions.length * 100}%"></i></div>
+        <p class="drill-who">${esc(q.who)}</p><h1>${esc(q.ask)}</h1><p class="drill-hint">${esc(q.hint)}</p>
+        <div class="drill-answers">${DRILL_ANSWERS.map(a => `<button class="btn btn-on-dark" data-a="${a.id}">${a.label}</button>`).join("")}</div>
+        <p class="drill-foot">${d.at ? `<button data-back>Back</button>` : ""}<button data-stop>Stop the drill</button></p></div></section>`));
+      main.querySelectorAll("[data-a]").forEach(b => b.addEventListener("click", () => {
+        q.answer = b.dataset.a; d.at++;
+        if (d.at === d.questions.length) {
+          d.done = new Date().toISOString();
+          state.drills.push({ id: d.id, site: d.site, date: today(), ready: d.questions.filter(x => x.answer === "ready").length,
+            asked: d.questions.filter(x => x.answer !== "na").length });
+        }
+        save(); again();
+      }));
+      const back = main.querySelector("[data-back]");
+      if (back) back.addEventListener("click", () => { d.at--; save(); again(); });
+      main.querySelector("[data-stop]").addEventListener("click", () => { state.drill = null; save(); again(); });
+      return;
+    }
+    if (d) {
+      const gaps = drillGaps(d), asked = d.questions.filter(q => q.answer !== "na").length;
+      const ready = d.questions.filter(q => q.answer === "ready").length;
+      const mins = Math.max(1, Math.round((new Date(d.done) - new Date(d.started)) / 60000));
+      main.appendChild(h(`<section><h1>Drill result</h1>
+        <p class="muted">${esc(d.site)}, ${esc(d.done.slice(0, 10))}. Finished in about ${mins} minute${mins === 1 ? "" : "s"}.</p>
+        <div class="card"><div class="stat">${ready} of ${asked}</div><p>requests could be answered on the spot.
+          ${gaps.length ? `${gaps.length} could not.` : asked ? "Nothing was missing." : ""}</p>
+          <div class="hero-cta">${gaps.length ? `<button class="btn btn-primary" data-raise ${d.raised ? "disabled" : ""}>${d.raised ? "Actions raised" : `Raise ${gaps.length} corrective action${gaps.length === 1 ? "" : "s"}`}</button>` : ""}
+            <button class="btn" data-new>Run another</button></div></div>
+        <div class="card"><h3>What was asked</h3><ul class="attention">${d.questions.map(q => {
+          const a = DRILL_ANSWERS.find(x => x.id === q.answer);
+          return `<li><div><span class="tag">${esc(q.who)}</span><span class="attention-what">${esc(q.item)}</span>${statusBadge(a.label, a.status)}</div></li>`; }).join("")}</ul></div>
+        <p class="muted small">Practice only. The requests come from Verda's register, compiled ${esc(S.contentReview.compiled)}. An inspector may ask for other things, so check the current law.</p></section>`));
+      const raise = main.querySelector("[data-raise]");
+      if (raise) raise.addEventListener("click", () => {
+        gaps.forEach(q => state.actions.push({ id: uid("act"), title: q.answer === "none" ? `Obtain: ${q.item}` : `File where it can be produced: ${q.item}`,
+          source: "Inspection", client: d.site, owner: "", due: addDays(today(), q.answer === "none" ? 30 : 7),
+          priority: q.answer === "none" ? "High" : "Medium", status: "Open", created: today() }));
+        d.raised = true; save(); syncPending(); again();
+      });
+      main.querySelector("[data-new]").addEventListener("click", () => { state.drill = null; save(); again(); });
+      return;
+    }
+    const cur = currentClient();
+    const indOf = (c) => (c && S.industries.find(i => i.id === c.industry || i.name === c.industry) || S.industries.find(i => i.id === "quarrying") || S.industries[0]).id;
+    main.appendChild(h(`<section><h1>Inspector Drill</h1>
+      <p class="muted">An inspector is at the gate. Ten requests, one at a time: can you put the evidence in their hand right now?</p>
+      <div class="card"><div class="form-row">
+        <label>Site<select id="dr-site">${state.clients.length ? clientOptions() : `<option value="Practice site">Practice site</option>`}</select></label>
+        <label>Country<select id="dr-country">${S.countries.map(c => `<option value="${c.id}" ${c.id === ((cur && cur.country) || state.country) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+        <label>Sector<select id="dr-ind">${S.industries.map(i => `<option value="${i.id}" ${i.id === indOf(cur) ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select></label></div>
+        <button class="btn btn-primary" id="dr-go">Start the drill</button></div>
+      ${state.drills.length ? `<div class="card"><h3>Past drills</h3><div class="table-scroll"><table class="table"><thead><tr><th>Date</th><th>Site</th><th>Answered on the spot</th></tr></thead>
+        <tbody>${state.drills.slice(-10).reverse().map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.site)}</td><td class="mono">${x.ready} of ${x.asked}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</section>`));
+    main.querySelector("#dr-site").addEventListener("change", (e) => {
+      const c = state.clients.find(x => x.name === e.target.value); if (!c) return;
+      if (S.countries.some(x => x.id === c.country)) main.querySelector("#dr-country").value = c.country;
+      main.querySelector("#dr-ind").value = indOf(c);
+    });
+    main.querySelector("#dr-go").addEventListener("click", () => {
+      state.drill = { id: uid("drill"), site: main.querySelector("#dr-site").value, at: 0, started: new Date().toISOString(),
+        questions: drillQuestions(main.querySelector("#dr-country").value, main.querySelector("#dr-ind").value) };
+      save(); again();
+    });
+  }
+
+  /* ========================== COMMUNITY VOICE ==========================
+     Two pages. The public one is opened from a poster by someone with no
+     account; the other is the company's register. With no server the same two
+     pages run against this browser only, and say so. */
+  const VOICE = {
+    en: { name: "English", title: "Tell us what is wrong", about: "What is it about?", what: "What happened, and where?", contact: "Phone or email (optional)",
+      anon: "You do not have to say who you are. If you leave a contact, the company will see it.", send: "Send", sent: "Your report has been sent.",
+      keep: "Write this code down. It is the only way to see the answer.", check: "Already reported? Check the answer", code: "Your code", look: "Check",
+      goes: "This goes to", danger: "If anyone is in danger, call the police or emergency services first.", other: "You can also go to the authority directly:",
+      new: "Sent. Not read yet.", acknowledged: "The company has read it and is working on it.", resolved: "The company says this is resolved.", answer: "Their answer", poster: "Dust? Noise? Blasting? Tell us.", scan: "Scan with your phone. No name needed.",
+      cats: { dust: "Dust or smoke", noise: "Noise", water: "Water", blasting: "Blasting or vibration", waste: "Waste", safety: "Danger or injury", land: "Land or crops", work: "Working conditions", other: "Something else" } },
+    sw: { name: "Kiswahili", title: "Tuambie kuna tatizo gani", about: "Ni kuhusu nini?", what: "Nini kilitokea, na wapi?", contact: "Simu au barua pepe (si lazima)",
+      anon: "Si lazima useme wewe ni nani. Ukiacha mawasiliano, kampuni itayaona.", send: "Tuma", sent: "Ripoti yako imetumwa.",
+      keep: "Andika msimbo huu. Ndiyo njia pekee ya kuona jibu.", check: "Umeshatoa ripoti? Angalia jibu", code: "Msimbo wako", look: "Angalia",
+      goes: "Hii inaenda kwa", danger: "Ikiwa mtu yuko hatarini, piga simu polisi au huduma za dharura kwanza.", other: "Unaweza pia kwenda kwa mamlaka moja kwa moja:",
+      new: "Imetumwa. Bado haijasomwa.", acknowledged: "Kampuni imeisoma na inaishughulikia.", resolved: "Kampuni inasema tatizo limetatuliwa.", answer: "Jibu lao", poster: "Vumbi? Kelele? Milipuko? Tuambie.", scan: "Skani kwa simu yako. Jina si lazima.",
+      cats: { dust: "Vumbi au moshi", noise: "Kelele", water: "Maji", blasting: "Milipuko au mtetemo", waste: "Taka", safety: "Hatari au jeraha", land: "Ardhi au mazao", work: "Mazingira ya kazi", other: "Jambo lingine" } },
+    fr: { name: "Français", title: "Dites-nous ce qui ne va pas", about: "De quoi s'agit-il ?", what: "Que s'est-il passé, et où ?", contact: "Téléphone ou e-mail (facultatif)",
+      anon: "Vous n'êtes pas obligé de dire qui vous êtes. Si vous laissez un contact, l'entreprise le verra.", send: "Envoyer", sent: "Votre signalement a été envoyé.",
+      keep: "Notez ce code. C'est le seul moyen de voir la réponse.", check: "Déjà signalé ? Voir la réponse", code: "Votre code", look: "Voir",
+      goes: "Ce message est envoyé à", danger: "Si quelqu'un est en danger, appelez d'abord la police ou les secours.", other: "Vous pouvez aussi vous adresser directement à l'autorité :",
+      new: "Envoyé. Pas encore lu.", acknowledged: "L'entreprise l'a lu et s'en occupe.", resolved: "L'entreprise indique que c'est résolu.", answer: "Sa réponse", poster: "Poussière ? Bruit ? Tirs de mine ? Dites-le-nous.", scan: "Scannez avec votre téléphone. Sans donner votre nom.",
+      cats: { dust: "Poussière ou fumée", noise: "Bruit", water: "Eau", blasting: "Tirs de mine ou vibrations", waste: "Déchets", safety: "Danger ou blessure", land: "Terres ou cultures", work: "Conditions de travail", other: "Autre chose" } }
+  };
+  const newCode = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[b % 32]).join("");
+
+  /* The practice copy answers the same calls as the server. */
+  const localVoice = {
+    site: async (code) => { const s = state.voice.sites.find(x => x.code === code);
+      if (!s) throw new Error("this poster is no longer in use"); return { site: s.name, org: "your company", country: s.country }; },
+    submit: async (code, d) => {
+      const s = state.voice.sites.find(x => x.code === code), tracking = newCode(12).match(/.{4}/g).join("-");
+      if (!s) throw new Error("this poster is no longer in use");
+      state.voice.concerns.unshift({ id: uid("con"), site: s.name, category: d.category, body: d.body, contact: d.contact || null, status: "new", reply: null, tracking, createdAt: new Date().toISOString() });
+      save(); return { tracking }; },
+    track: async (code) => { const c = state.voice.concerns.find(x => x.tracking.replace(/-/g, "") === code.toUpperCase().replace(/[^0-9A-Z]/g, ""));
+      if (!c) throw new Error("no report has that code"); return c; },
+    list: async () => ({ sites: state.voice.sites.map(s => ({ ...s, url: "" })), concerns: state.voice.concerns }),
+    enable: async (client) => { if (!state.voice.sites.some(s => s.name === client.name)) state.voice.sites.push({ id: client.id, name: client.name, country: client.country, code: newCode(8) }); save(); },
+    disable: async (id) => { state.voice.sites = state.voice.sites.filter(s => s.id !== id); save(); },
+    answer: async (id, status, reply) => { const c = state.voice.concerns.find(x => x.id === id); c.status = status; if (reply) c.reply = reply; save(); }
+  };
+  const serverVoice = {
+    site: (code) => api().voice.site(code), submit: (code, d) => api().voice.submit(code, d), track: (code) => api().voice.track(code),
+    list: async () => { const r = await api().voice.list(state.org.id); state.voice.cache = { org: state.org.id, rows: r.concerns }; save(); return r; },
+    enable: async (client) => {
+      if (!client.serverId) { await syncBoth(); }
+      if (!client.serverId) throw new Error("this site has not reached the server yet. Sync it first, then try again");
+      return api().voice.enable(state.org.id, client.serverId); },
+    disable: (id) => api().voice.disable(state.org.id, id),
+    answer: (id, status, reply) => api().voice.answer(state.org.id, id, { status, reply })
+  };
+  // Signed in to a server, only that organisation's concerns count.
+  function concernRows() {
+    if (!syncable()) return apiOn() ? [] : state.voice.concerns;
+    const c = state.voice.cache;
+    return c && c.org === state.org.id ? c.rows : [];
+  }
+
+  function renderVoicePublic(main, code) {
+    const V = apiOn() ? serverVoice : localVoice;
+    let lang = VOICE[state.lang] ? state.lang : "en", site = null, problem = "";
+    const draw = () => {
+      const t = VOICE[lang];
+      const country = site && VERDA_SEED.countries.find(c => c.id === site.country);
+      main.innerHTML = `<div class="voice-page"><header>${terrain()}
+          <div class="voice-langs" role="group" aria-label="Language">${Object.entries(VOICE).map(([id, v]) =>
+            `<button data-lang="${id}" aria-pressed="${id === lang}">${v.name}</button>`).join("")}</div>
+          <p>${site ? esc(site.site) : "Verda"}</p><h1>${t.title}</h1></header>
+        <div class="voice-body">
+        ${apiOn() ? "" : `<div class="notice-card card"><p class="small"><strong>Practice copy.</strong> This stays in this browser and goes to nobody.
+          <a href="#/concerns">Back to Community Voice</a></p></div>`}
+        ${site ? `<form id="v-form"><p class="voice-to">${t.goes} <strong>${esc(site.org)}</strong>.</p>
+          <fieldset><legend>${t.about}</legend><div class="voice-cats">${Object.entries(t.cats).map(([id, label]) =>
+            `<label><input type="radio" name="category" value="${id}" required /><span>${label}</span></label>`).join("")}</div></fieldset>
+          <label>${t.what}<textarea name="body" rows="5" minlength="5" maxlength="4000" required></textarea></label>
+          <label>${t.contact}<input name="contact" maxlength="200" autocomplete="off" /></label><p class="small muted">${t.anon}</p>
+          <button class="btn btn-primary voice-send">${t.send}</button><p class="voice-msg" role="alert"></p></form>`
+          : `<p>${esc(problem)}</p>`}
+        <details class="card" ${site ? "" : "open"}><summary>${t.check}</summary><form id="v-track"><label>${t.code}<input name="code" autocomplete="off" required /></label>
+          <button class="btn">${t.look}</button><div role="status" id="v-status"></div></form></details>
+        <p class="small muted">${t.danger}</p>
+        ${country ? `<p class="small muted">${t.other} ${country.regulators.slice(0, 3).map(r => `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.abbr || r.name)}</a>`).join(", ")}</p>` : ""}
+        </div></div>`;
+      main.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => {
+        const old = main.querySelector("#v-form"), keep = old && Object.fromEntries(new FormData(old));
+        lang = b.dataset.lang; draw();
+        const f = main.querySelector("#v-form");
+        if (f && keep) { f.body.value = keep.body; f.contact.value = keep.contact; if (keep.category) f.category.value = keep.category; }
+      }));
+      const form = main.querySelector("#v-form");
+      if (form) form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = form.querySelector(".voice-send"); btn.disabled = true;
+        try {
+          const res = await V.submit(code, { ...Object.fromEntries(new FormData(form)), language: lang });
+          form.innerHTML = `<div class="voice-done" role="status"><h2>${t.sent}</h2><p>${t.keep}</p><p class="voice-code">${esc(res.tracking)}</p></div>`;
+        } catch (err) { form.querySelector(".voice-msg").textContent = err.message; btn.disabled = false; }
+      });
+      main.querySelector("#v-track").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const out = main.querySelector("#v-status");
+        try {
+          const c = await V.track(e.target.code.value);
+          out.innerHTML = `<p><strong>${t[c.status]}</strong></p>${c.reply ? `<p>${t.answer}: ${esc(c.reply)}</p>` : ""}`;
+        } catch (err) { out.innerHTML = `<p>${esc(err.message)}</p>`; }
+      });
+    };
+    V.site(code).then(s => { site = s; }, err => { problem = err.message; }).then(draw);
+  }
+
+  function qrSvg(text) {
+    const q = qrcode(0, "M"); q.addData(text); q.make();
+    return q.createSvgTag({ cellSize: 6, margin: 24, scalable: true });
+  }
+  function posterHtml(site) {
+    const real = !!site.url;
+    return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Community Voice poster</title><style>
+      @page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;color:#0b1611;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .p{width:210mm;min-height:296mm;margin:auto;padding:16mm;display:flex;flex-direction:column;background:#0d3323;color:#fff;position:relative}
+      h1{font-size:33pt;line-height:1.08;margin:0 0 5mm}h1.s{font-size:20pt;font-weight:500;margin:0 0 3mm;opacity:.9}.q{background:#fff;border-radius:7mm;padding:3mm;width:104mm;margin:7mm auto}.q svg{width:100%;height:auto;display:block}
+      .c{display:grid;gap:2mm;font-size:13pt;text-align:center}.u{font:10pt monospace;word-break:break-all;text-align:center;margin:4mm 0}.f{margin-top:auto;font-size:11pt;border-top:1px solid #ffffff55;padding-top:5mm}
+      .x{position:absolute;inset:40% 0 auto;text-align:center;font-size:62pt;font-weight:700;color:#d03b3b;transform:rotate(-18deg)}</style>
+      <div class="p"><h1>${VOICE.en.poster}</h1><h1 class="s" lang="sw">${VOICE.sw.poster}</h1><h1 class="s" lang="fr">${VOICE.fr.poster}</h1>
+      <div class="q">${qrSvg(real ? site.url : "Verda sample poster. Not connected.")}</div>
+      <div class="c"><div>${VOICE.en.scan}</div><div lang="sw">${VOICE.sw.scan}</div><div lang="fr">${VOICE.fr.scan}</div></div>
+      ${real ? `<p class="u">${esc(site.url)}</p>` : `<div class="x">SAMPLE</div>`}<div class="f"><strong>${esc(site.name)}</strong></div></div></html>`;
+  }
+
+  function renderConcerns(main) {
+    const live = syncable(), V = live ? serverVoice : localVoice;
+    const mayAnswer = !live || state.org.role !== "viewer", mayAdmin = !live || ["owner", "admin"].includes(state.org.role);
+    main.appendChild(h(`<section><h1>Community Voice</h1>
+      <p class="muted">A poster at the gate lets neighbours and workers report a concern by phone, with no account and no name, and see your answer.</p>
+      <div id="cv"></div></section>`));
+    const box = main.querySelector("#cv");
+    if (apiOn() && !live) { box.innerHTML = `<div class="card"><p>Log in to see the concerns raised about your sites.</p></div>`; return; }
+    async function draw() {
+      let data;
+      try { data = await V.list(); }
+      catch (err) { box.innerHTML = `<div class="card"><p>Concerns could not be loaded: ${esc(err.message)}.</p></div>`; return; }
+      if (!box.isConnected) return;
+      const off = state.clients.filter(c => !data.sites.some(s => live ? s.id === c.serverId : s.name === c.name));
+      const open = data.concerns.filter(c => c.status !== "resolved").length;
+      const EN = VOICE.en.cats;
+      box.innerHTML = `
+        ${live ? "" : `<div class="card notice-card"><p class="small"><strong>Practice mode.</strong> With no server, reports stay in this browser and posters are marked SAMPLE.
+          Try the whole thing here; real posters need Verda running online.</p></div>`}
+        <div class="card"><h3>Posters</h3>
+          ${data.sites.length ? `<ul class="attention">${data.sites.map((s, i) => `<li><div><span class="attention-what">${esc(s.name)}</span>
+            <button class="btn btn-sm" data-poster="${i}">Download poster</button><a class="btn btn-sm" href="#/voice?s=${esc(s.code)}">See what neighbours see</a>
+            ${mayAdmin ? `<button class="btn btn-ghost btn-sm" data-off="${esc(s.id)}">Switch off</button>` : ""}</div></li>`).join("")}</ul>` : ""}
+          ${!state.clients.length ? `<p>Add a site under <a href="#/clients">Clients &amp; Compliance Care Plans</a> first. Each poster belongs to one site.</p>`
+            : mayAdmin && off.length ? `<div class="form-row"><select id="cv-site" aria-label="Site">${off.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>
+              <button class="btn btn-primary" id="cv-on">Make a poster</button></div><p class="small" id="cv-msg" role="alert"></p>` : ""}</div>
+        <div class="card"><h3>Concerns${data.concerns.length ? ` (${open} open)` : ""}</h3>
+          <p class="muted small">Aim to acknowledge within 7 days and answer within 30. These are Verda's targets, not legal limits. A concern cannot be deleted.</p>
+          ${data.concerns.map(c => `<article class="concern"><header><span class="tag">${esc(EN[c.category] || c.category)}</span><strong>${esc(c.site)}</strong>
+              <span class="muted small">${esc(String(c.createdAt).slice(0, 10))}</span>${statusBadge(c.status === "new" ? "New" : c.status === "acknowledged" ? "Acknowledged" : "Resolved", c.status === "new" ? "critical" : c.status === "acknowledged" ? "warning" : "good")}</header>
+            <p class="concern-body">${esc(c.body)}</p>${c.contact ? `<p class="small muted">Contact: ${esc(c.contact)}</p>` : ""}
+            ${c.reply ? `<p class="small"><strong>Your answer:</strong> ${esc(c.reply)}</p>` : ""}
+            ${mayAnswer && c.status !== "resolved" ? `<label>Answer (the person who reported it will read this)<textarea rows="2" maxlength="2000"></textarea></label>
+              <div class="hero-cta">${c.status === "new" ? `<button class="btn btn-sm" data-set="acknowledged" data-id="${esc(c.id)}">Acknowledge</button>` : ""}
+                <button class="btn btn-primary btn-sm" data-set="resolved" data-id="${esc(c.id)}">Resolve with this answer</button></div><p class="small" role="alert"></p>` : ""}</article>`).join("")
+            || `<p class="muted">Nobody has raised anything yet.</p>`}</div>`;
+      box.querySelectorAll("[data-poster]").forEach(b => b.addEventListener("click", () => {
+        const s = data.sites[Number(b.dataset.poster)];
+        saveFile(`Community-Voice-${s.name.replace(/[^\w-]+/g, "-")}.html`, posterHtml(s), "text/html");
+      }));
+      box.querySelectorAll("[data-off]").forEach(b => b.addEventListener("click", async () => {
+        if (!confirm("Switch this poster off? Printed copies stop working for good. A new poster will have a new code.")) return;
+        try { await V.disable(b.dataset.off); draw(); } catch (err) { alert(err.message); }
+      }));
+      const on = box.querySelector("#cv-on");
+      if (on) on.addEventListener("click", async () => {
+        on.disabled = true;
+        try { await V.enable(state.clients.find(c => c.id === box.querySelector("#cv-site").value)); draw(); }
+        catch (err) { box.querySelector("#cv-msg").textContent = err.message; on.disabled = false; }
+      });
+      box.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", async () => {
+        const art = b.closest(".concern"), reply = art.querySelector("textarea").value.trim(), msg = art.querySelector("[role=alert]");
+        if (b.dataset.set === "resolved" && reply.length < 5) { msg.textContent = "Write what was done first. The person who reported it will read this."; return; }
+        try { await V.answer(b.dataset.id, b.dataset.set, reply); draw(); } catch (err) { msg.textContent = err.message; }
+      }));
+    }
+    draw();
+  }
+
   /* ============================ DASHBOARD ============================ */
   /* The dashboard is two different screens wearing one name.
      Signed out, a visitor is deciding whether this product is for them, and a
@@ -15945,7 +18827,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     const countryList = S.countries.map(c => c.name).join(" · ");
     main.appendChild(h(`
       <section>
-        <div class="hero-lg">
+        <div class="hero-lg">${terrain()}
           <span class="hero-eyebrow">${icon("globe")}${esc(countryList)}</span>
           <h1>Know what the law asks of your site. Before it asks.</h1>
           <p class="hero-lead">Verda is environmental, health and safety compliance monitoring for industrial
@@ -15964,6 +18846,19 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
               <div class="proof-value">${esc(String(f.value))}</div>
               <div class="proof-label">${esc(f.label)}</div>
             </div>`).join("")}
+        </div>
+
+        <div class="mk-head">
+          <div class="mk-eyebrow">Made for this work</div>
+          <h2>Ready before the inspector, honest with the neighbours</h2>
+        </div>
+        <div class="signature">
+          <a href="#/drill" class="sig sig-dark">${terrain()}<span>${icon("drill")}</span><h3>Inspector Drill</h3>
+            <p>Ten requests from your country's register, one at a time. Whatever you can't produce becomes a corrective action.</p></a>
+          <a href="#/concerns" class="sig"><span>${icon("concerns")}</span><h3>Community Voice</h3>
+            <p>A poster at the gate. Neighbours scan it, report without a name, and read your answer in English, Kiswahili or French.</p></a>
+          <a href="#/dashboard" class="sig" id="sig-pulse"><span>${icon("dashboard")}</span><h3>Site Pulse</h3>
+            <p>Every permit, inspection, certificate and action by deadline, with a morning brief for the team's WhatsApp.</p></a>
         </div>
 
         <div class="mk-head">
@@ -16039,17 +18934,16 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         </div>
 
         <div class="card notice-card" style="margin-top:22px">
-          <h4>What this build is</h4>
-          <p class="small">Verda runs entirely in your browser — your data is saved on this device and goes
-            nowhere else. AI drafting, payments and multi-user sign-in are simulated pending backend
-            integration, and the app says so wherever it matters. The regulatory content is a starting
-            register compiled from public sources, with a dated review cycle: verify every instrument and
-            permit against the current law before relying on it.</p>
+          <h4>What this ${apiOn() ? "register" : "build"} is</h4>
+          <p class="small">${apiOn() ? "" : `This copy runs entirely in your browser: your data is saved on this device and goes
+            nowhere else. AI drafting, payments and sign-in are simulated here, and the app says so where it matters. `}The
+            regulatory content is a starting register compiled from public sources, with a dated review cycle: verify every
+            instrument and permit against the current law before relying on it.</p>
         </div>
       </section>
     `));
 
-    ["hero-signup", "cta-signup"].forEach(id => {
+    ["hero-signup", "cta-signup", "sig-pulse"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("click", (e) => { e.preventDefault(); openAuthModal("signup"); });
     });
@@ -16061,14 +18955,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     const permitsSoon = state.clients.filter(c => new Date(c.permitExpiry) < new Date(Date.now() + 60 * 86400000));
     main.appendChild(h(`
       <section>
-        <div class="page-header">
-          <div class="page-header-text">
-            <!-- Not the first token: "A. Nakato" greeted as "Welcome back, A." -->
-            <h1>Welcome back, ${esc(state.user.name || "")}</h1>
-            <p class="muted">${esc(state.user.role) || "Signed in"} · ${creditBalance()} credits ·
-              jurisdiction: ${esc(countryName(state.country))}</p>
-          </div>
-        </div>
+        ${pulsePanel()}
         <div class="grid grid-3">
           ${statCard("clients", "Active Compliance Care Plans", state.clients.length, "Recurring clients under a Verda compliance care plan.")}
           ${statCard("warn", "Permits due within 60 days", permitsSoon.length, "Check Checklists → Permits for the full list.", permitsSoon.length > 0)}
@@ -16107,6 +18994,15 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       </section>
     `));
     wireSectorChips(main);
+    main.querySelector("#pulse-brief").addEventListener("click", openBrief);
+    // The pulse counts community concerns, which live on the server. Redraw
+    // only if they changed, and only if this screen is still the one showing.
+    if (syncable()) {
+      const before = JSON.stringify(concernRows());
+      serverVoice.list().then(() => {
+        if (JSON.stringify(concernRows()) !== before && currentSectionId() === "dashboard" && !standaloneRoute()) route();
+      }).catch(() => { /* offline: the last known list stands */ });
+    }
   }
 
   function wireSectorChips(main) {
@@ -16476,6 +19372,17 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       renderTopbar();
       route();
     });
+  }
+
+  /* On a phone the sidebar is a drawer, opened from a bar at the thumb. */
+  function closeNav() { document.body.classList.remove("nav-open"); }
+  function buildTabbar() {
+    const bar = document.getElementById("tabbar");
+    bar.innerHTML = ["dashboard", "incidents", "actions", "drill"].map(id => {
+      const s = SECTIONS.find(x => x.id === id);
+      return `<a href="#/${id}" data-id="${id}">${icon(id)}<span>${s.label().replace(/ \(.*/, "")}</span></a>`;
+    }).join("") + `<button id="nav-toggle" aria-controls="sidebar">${icon("menu")}<span>${T().menu}</span></button>`;
+    bar.querySelector("#nav-toggle").addEventListener("click", () => document.body.classList.toggle("nav-open"));
   }
 
   function renderTopbar() {
@@ -21080,8 +23987,8 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         </div>
         <div class="card">
           <h3>Register</h3>
-          <table class="table"><thead><tr><th>Hazard</th><th>Area</th><th>Score</th><th>Band</th><th>Controls</th><th>Owner</th><th></th></tr></thead>
-          <tbody id="risk-rows"></tbody></table>
+          <div class="table-scroll"><table class="table"><thead><tr><th>Hazard</th><th>Area</th><th>Score</th><th>Band</th><th>Controls</th><th>Owner</th><th></th></tr></thead>
+          <tbody id="risk-rows"></tbody></table></div>
         </div>
       </section>`));
 
@@ -21174,8 +24081,8 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         </div>
         <div class="card">
           <h3>Action tracker</h3>
-          <table class="table"><thead><tr><th>Action</th><th>Source</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th></th></tr></thead>
-          <tbody id="act-rows"></tbody></table>
+          <div class="table-scroll"><table class="table"><thead><tr><th>Action</th><th>Source</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+          <tbody id="act-rows"></tbody></table></div>
         </div>
       </section>`));
 
@@ -21889,6 +24796,10 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     buildNav();
     renderTopbar();
     route();
+    // Tapping the section already open changes no hash, so close on the tap too.
+    document.getElementById("sidebar").addEventListener("click", (e) => { if (e.target.closest("a")) closeNav(); });
+    document.getElementById("nav-scrim").addEventListener("click", closeNav);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeNav(); });
 
     // Paint first, then ask the server who is signed in. The page must never
     // wait on a network call to become usable.
@@ -21902,7 +24813,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         .catch(() => { /* still queued; the Credits screen says so */ });
     });
 
-    window.addEventListener("hashchange", () => { window.__verdaMapActive = false; buildNav(); route(); });
+    window.addEventListener("hashchange", () => { window.__verdaMapActive = false; buildNav(); route(); window.scrollTo(0, 0); });
 
     /* service worker omitted in the single-file build */
   }

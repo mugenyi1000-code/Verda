@@ -263,6 +263,20 @@ the same transaction, so repeated webhooks grant once. `npm run settle --
 removed, but an organisation over its limit cannot add sites or members. When a
 plan lapses the organisation drops to Starter and keeps everything it recorded.
 
+## Community Voice
+
+An admin switches a site on and gets a code for its poster. `POST /api/voice/:code`
+takes a concern with no session; `POST /api/voice-track` returns its status and
+the answer to whoever holds the tracking code.
+
+- **Anonymous means anonymous.** No IP address is stored, these routes are not
+  written to the request log, and the tracking code is stored hashed. A proxy or
+  host in front of the server keeps its own access log: switch that off for
+  `/api/voice*`, or the promise on the page is not true.
+- **Nothing deletes a concern**, and one cannot be resolved without an answer.
+- Flood limits are per hour and in memory: 20 per source, 200 per site.
+- Owners and admins are emailed that a concern exists, not what it says.
+
 ## What is deliberately not here yet
 
 Honest list, because a half-built thing described as finished is worse than an

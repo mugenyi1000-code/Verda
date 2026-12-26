@@ -522,6 +522,9 @@
       training: [],
       monitors: [],           // practitioners and firms, with the capacities they registered
       screening: null,        // the free screening tool's working answers
+      drill: null,            // the inspector drill in progress, or its result
+      drills: [],
+      voice: { sites: [], concerns: [], cache: null },
       ui: { checklistIndustry: null, clientId: null, kpiClient: "" },
       platformRevenue: null
     };
@@ -531,7 +534,7 @@
   // Saved states from before these registers existed must not crash on load.
   if (!state.ui || typeof state.ui !== "object") state.ui = {};
   if (!state.docs || typeof state.docs !== "object") state.docs = {};
-  ["subcontractors", "workforce", "equipment", "pendingSpends", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
+  ["subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
 
   function load() {
     try {
@@ -549,6 +552,9 @@
 
   /* ---------------------------- ICONS (inline SVG, no external deps) ---------------------------- */
   const ICON_PATHS = {
+    drill: '<path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8 7.5 10 4.4-2 7.5-5.4 7.5-10v-6L12 2.5Z"/><path d="M12 8v4.5l3 1.8"/>',
+    concerns: '<path d="M4 4.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8.5L7 20.5v-4H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M8 9h8M8 12.5h5"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     // a stamped page — terms of reference, the document that is approved first
     tor: '<path d="M6 2.5h9l3.5 3.5V21a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z"/><path d="M15 2.5V6h3.5"/><path d="M9 11h6M9 14.5h6"/><circle cx="12" cy="18.5" r="2"/>',
     // calipers over a gauge — measurement and examination
@@ -808,6 +814,8 @@
     { id: "audits", group: "monitor", label: () => T().audits, render: renderAudits },
     { id: "inspections", group: "monitor", label: () => T().inspections, render: renderInspections },
     { id: "records", group: "monitor", label: () => T().records, render: renderRecords },
+    { id: "drill", group: "monitor", label: () => T().drill, render: renderDrill },
+    { id: "concerns", group: "monitor", label: () => T().concerns, render: renderConcerns },
     { id: "maps", group: "monitor", label: () => T().maps, render: renderMaps },
 
     // Manage — the programmes and deliverables that follow from it
@@ -846,12 +854,24 @@
       { id: "manage", label: T().nav_manage },
       { id: "grow", label: T().nav_grow }
     ];
+    buildTabbar();
     const nav = document.getElementById("sidebar");
     nav.innerHTML = groups.map(g => `
       <div class="nav-group">
         <div class="nav-group-title">${g.label}</div>
         ${SECTIONS.filter(s => s.group === g.id).map(s => `<a href="#/${s.id}" class="nav-item" data-id="${s.id}">${icon(s.id)}<span>${s.label()}</span></a>`).join("")}
       </div>`).join("");
+    /* The phone's top bar has no room for the three pickers, so the drawer
+       carries copies that drive the originals. */
+    const picks = h(`<div class="nav-picks"></div>`);
+    ["country-select", "lang-select", "theme-select"].forEach(id => {
+      const real = document.getElementById(id), copy = real.cloneNode(true);
+      copy.removeAttribute("id"); copy.setAttribute("aria-label", real.title);
+      copy.value = real.value;
+      copy.addEventListener("change", () => { real.value = copy.value; real.dispatchEvent(new Event("change")); });
+      picks.appendChild(copy);
+    });
+    nav.prepend(picks);
   }
 
   /* Picture for each sector family on the dashboard's coverage grid. */
@@ -866,7 +886,7 @@
   /* Which illustration heads each module page. Dashboard is excluded — it
      leads with the hero and the pillar gallery instead. */
   const SECTION_ILLUS = {
-    analytics: "governance", incidents: "safety", risk: "safety", audits: "audit",
+    drill: "audit", concerns: "people", analytics: "governance", incidents: "safety", risk: "safety", audits: "audit",
     inspections: "audit", tor: "documents",
     records: "people", maps: "sitemap", actions: "audit", reporting: "documents",
     esia: "wildlife", training: "training", workflows: "governance", clients: "people",
@@ -882,7 +902,7 @@
     const name = SECTION_ILLUS[sectionId];
     if (!name) return;
     const h1 = main.querySelector("h1");
-    if (!h1 || h1.closest(".hero")) return;
+    if (!h1 || h1.closest(".hero, .drill, .pulse")) return;
 
     const wrap = document.createElement("div");
     wrap.className = "page-header";
@@ -901,7 +921,7 @@
     return SECTIONS.some(s => s.id === h) ? h : "dashboard";
   }
 
-  /* Two routes are not sections: they are standalone pages reached from a link
+  /* Three routes are not sections: they are standalone pages reached from a link
      in an email, by people who may have no account at all. They take over the
      whole window rather than appearing inside the app shell — a district
      officer opening a shared report should not be looking at somebody else's
@@ -909,9 +929,9 @@
   function standaloneRoute() {
     const raw = location.hash.replace(/^#\//, "");
     const [path, qs] = raw.split("?");
-    if (path !== "shared" && path !== "reset") return null;
+    if (path !== "shared" && path !== "reset" && path !== "voice") return null;
     const params = new URLSearchParams(qs || "");
-    return { path, token: params.get(path === "shared" ? "t" : "token") || "" };
+    return { path, token: params.get({ shared: "t", voice: "s" }[path] || "token") || "" };
   }
 
   function route() {
@@ -921,12 +941,17 @@
       const main = document.getElementById("main");
       main.innerHTML = "";
       if (standalone.path === "shared") renderSharedReport(main, standalone.token);
+      else if (standalone.path === "voice") renderVoicePublic(main, standalone.token);
       else renderPasswordReset(main, standalone.token);
       return;
     }
     document.body.classList.remove("standalone");
     const id = currentSectionId();
-    document.querySelectorAll(".nav-item").forEach(a => a.classList.toggle("active", a.dataset.id === id));
+    closeNav();
+    document.querySelectorAll(".nav-item, #tabbar a").forEach(a => {
+      a.classList.toggle("active", a.dataset.id === id);
+      if (a.dataset.id === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
     const section = SECTIONS.find(s => s.id === id);
     const main = document.getElementById("main");
     main.innerHTML = "";
@@ -1247,6 +1272,405 @@
     });
   }
 
+  /* ============================ TERRAIN ART ============================
+     Contour lines, drawn rather than photographed: they follow the theme, cost
+     about two kilobytes, and work with no signal. Fixed seed, so the page does
+     not redraw itself differently on every visit. */
+  function terrain() {
+    const ring = (cx, cy, r, k) => {
+      const pts = [];
+      for (let i = 0; i < 28; i++) {
+        const a = i / 28 * Math.PI * 2;
+        const w = r * (1 + .16 * Math.sin(3 * a + k) + .09 * Math.sin(5 * a - k * 1.7));
+        pts.push([cx + Math.cos(a) * w * 1.5, cy + Math.sin(a) * w * .82]);
+      }
+      const mid = (p, q) => `${((p[0] + q[0]) / 2).toFixed(0)} ${((p[1] + q[1]) / 2).toFixed(0)}`;
+      return `M${mid(pts[27], pts[0])}` + pts.map((p, i) =>
+        `Q${p[0].toFixed(0)} ${p[1].toFixed(0)} ${mid(p, pts[(i + 1) % 28])}`).join("") + "Z";
+    };
+    const hill = (cx, cy, n, step, k) => Array.from({ length: n }, (_, i) =>
+      `<path d="${ring(cx + i * 3, cy - i * 2, 14 + i * step, k + i * .13)}" opacity="${(.75 - i / n * .6).toFixed(2)}"${i % 4 === 3 ? ' stroke-width="2"' : ""}/>`).join("");
+    return `<svg class="terrain" viewBox="0 0 900 460" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="1">${hill(660, 170, 15, 21, .4)}${hill(330, 420, 8, 19, 2.1)}</g></svg>`;
+  }
+
+  /* ============================ SITE PULSE =============================
+     Every dated obligation in every register, in one list. The figure on the
+     ring is a count anyone can check — on time out of tracked — not a score. */
+  function obligations() {
+    const out = [];
+    const add = (kind, link, what, site, due) => {
+      const days = daysUntil(due);
+      if (days === null || Number.isNaN(days)) return;    // "TBD", or never dated
+      out.push({ kind, link, what, site: site || "", due, days });
+    };
+    state.actions.filter(a => a.status !== "Closed").forEach(a => add("Action", "actions", a.title, a.client, a.due));
+    state.clients.forEach(c => add("Permit", "clients", "Permit renewal", c.name, c.permitExpiry));
+    state.equipment.forEach(e => {
+      const r = VERDA_SEED.inspectionRegimes[e.regime];
+      if (r) add("Inspection", "inspections", `${e.assetId} — ${r.inspection}`, e.client, addInterval(e.last, r.every, r.unit));
+    });
+    /* A refresher replaces the old certificate, so only the latest per person
+       and course counts. */
+    const latest = new Map();
+    state.training.forEach(t => {
+      const k = `${t.person}|${t.course}|${t.client}`;
+      if (!latest.has(k) || latest.get(k).expires < t.expires) latest.set(k, t);
+    });
+    latest.forEach(t => add("Training", "training", `${t.person} — ${t.course}`, t.client, t.expires));
+    state.subcontractors.forEach(s => add("Insurance", "clients", `${s.name} — insurance`, s.client, s.insurance));
+    concernRows().filter(c => c.status !== "resolved").forEach(c =>
+      add("Community", "concerns", c.status === "new" ? "Concern waiting to be acknowledged" : "Concern waiting for an answer",
+        c.site, addDays(c.createdAt, c.status === "new" ? 7 : 30)));
+    return out.sort((a, b) => a.days - b.days);
+  }
+  const dueText = (d) => d < 0 ? `${-d} day${d === -1 ? "" : "s"} overdue` : d === 0 ? "due today" : `in ${d} day${d === 1 ? "" : "s"}`;
+
+  function morningBrief(list) {
+    const late = list.filter(o => o.days < 0), soon = list.filter(o => o.days >= 0 && o.days <= 7);
+    const row = (o) => `• ${o.what}${o.site ? ` (${o.site})` : ""}: ${dueText(o.days)}`;
+    const block = (title, rows) => rows.length
+      ? [`*${title} (${rows.length})*`, ...rows.slice(0, 8).map(row), ...(rows.length > 8 ? [`…and ${rows.length - 8} more`] : []), ""] : [];
+    return [`*Morning brief, ${today()}*`, "", ...block("Overdue", late), ...block("Due this week", soon),
+      ...(late.length || soon.length ? [] : ["Nothing overdue and nothing due this week.", ""]), "From Verda"].join("\n");
+  }
+
+  function pulsePanel() {
+    const list = obligations();
+    const late = list.filter(o => o.days < 0).length, soon = list.filter(o => o.days >= 0 && o.days <= 30).length;
+    const ok = list.length - late, pct = list.length ? Math.round(ok / list.length * 100) : 0;
+    const C = 2 * Math.PI * 52;
+    return `
+      <div class="pulse">${terrain()}
+        <div class="pulse-ring" role="img" aria-label="${list.length ? `${ok} of ${list.length} obligations on time` : "Nothing tracked yet"}">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>
+            ${list.length ? `<circle class="on ${late ? "late" : ""}" cx="60" cy="60" r="52" stroke-dasharray="${(C * ok / list.length).toFixed(1)} ${C.toFixed(1)}"/>` : ""}</svg>
+          <div aria-hidden="true"><strong>${list.length ? pct + "%" : "—"}</strong><span>on time</span></div>
+        </div>
+        <div class="pulse-text">
+          <p class="pulse-hello">Welcome back, ${esc(state.user.name || "")}</p>
+          <h1>${!list.length ? "Nothing is being tracked yet." : late ? `${late} thing${late === 1 ? " needs" : "s need"} you today.` : "Everything is on time."}</h1>
+          <p>${list.length ? `${ok} of ${list.length} dated obligations are on time. ${soon} fall due in the next 30 days.`
+            : "Add a site, a permit date, a machine or an action, and its deadline appears here."}</p>
+          <div class="hero-cta">
+            <button class="btn btn-invert" id="pulse-brief">Send the morning brief</button>
+            <a class="btn btn-on-dark" href="#/drill">Run an inspector drill</a>
+          </div>
+        </div>
+      </div>
+      ${list.length ? `<div class="card"><h3>What needs attention first</h3><ul class="attention">${list.slice(0, 6).map(o => `
+        <li><a href="#/${o.link}"><span class="tag">${esc(o.kind)}</span>
+          <span class="attention-what">${esc(o.what)}${o.site ? `<small>${esc(o.site)}</small>` : ""}</span>
+          ${statusBadge(esc(dueText(o.days)), o.days < 0 ? "critical" : o.days <= 30 ? "warning" : "good")}</a></li>`).join("")}</ul></div>` : ""}`;
+  }
+
+  function openBrief() {
+    const text = morningBrief(obligations());
+    const overlay = h(`<div class="modal-overlay"><div class="modal"><h2>Morning brief</h2>
+      <p class="muted small">Edit it first if you like. WhatsApp opens with the message ready, and you choose who gets it.</p>
+      <textarea rows="12" aria-label="Morning brief">${esc(text)}</textarea>
+      <div class="modal-actions"><a class="btn btn-primary" target="_blank" rel="noopener">Open in WhatsApp</a>
+        <button class="btn" data-copy>Copy</button><button class="btn btn-ghost" data-close>Close</button></div></div></div>`);
+    const area = overlay.querySelector("textarea"), wa = overlay.querySelector("a");
+    const link = () => { wa.href = "https://wa.me/?text=" + encodeURIComponent(area.value); };
+    link(); area.addEventListener("input", link);
+    overlay.querySelector("[data-copy]").addEventListener("click", (e) => copyInto(e.target, area.value, area));
+    overlay.querySelector("[data-close]").addEventListener("click", () => overlay.remove());
+    document.body.appendChild(overlay);
+  }
+  async function copyInto(btn, text, field) {
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+    catch { if (field) { field.focus(); field.select(); } btn.textContent = field ? "Selected: copy it now" : "Could not copy"; }
+  }
+
+  /* ========================== INSPECTOR DRILL ==========================
+     An unannounced visit goes wrong at "show me", not at "do you have". Ten
+     requests drawn from this country's permit register and this sector's
+     checklist; whatever cannot be produced becomes a corrective action. */
+  const DRILL_ANSWERS = [
+    { id: "ready", label: "Here it is", status: "good" },
+    { id: "lost", label: "We have it, but can't produce it now", status: "warning" },
+    { id: "none", label: "We don't have it", status: "critical" },
+    { id: "na", label: "Doesn't apply here", status: "neutral" }
+  ];
+  const sample = (list, n) => {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a.slice(0, n);
+  };
+  function drillQuestions(countryId, industryId) {
+    const S = VERDA_SEED, c = S.countries.find(x => x.id === countryId) || S.countries[0];
+    const ind = S.industries.find(x => x.id === industryId) || S.industries[0];
+    const scene = sample(S.emergencyScenarios, 1)[0];
+    return [
+      ...sample(c.permits, 4).map(p => ({ who: p.authority, ask: `Show me: ${p.permit}`, hint: `When it is needed: ${p.when}`, item: p.permit })),
+      ...sample(ind.checklist, 5).map(x => ({ who: "Site walk", ask: `Show me the evidence for this: ${x}`, hint: `From the ${ind.name} checklist`, item: x })),
+      { who: "Emergency", ask: `"${typeof scene === "string" ? scene : scene.name}." Who does what in the first five minutes, and where is the record of your last drill?`,
+        hint: "Ask someone on shift, not the manager", item: "Emergency response roles and drill record" }
+    ];
+  }
+  const drillGaps = (d) => d.questions.filter(q => q.answer === "lost" || q.answer === "none");
+
+  function renderDrill(main) {
+    const S = VERDA_SEED, d = state.drill;
+    const again = () => { main.innerHTML = ""; renderDrill(main); addPageHeaderIllustration(main, "drill"); };
+    if (d && d.at < d.questions.length) {
+      const q = d.questions[d.at];
+      main.appendChild(h(`<section><div class="drill">${terrain()}
+        <div class="drill-top"><span>${esc(d.site)}</span><span>${d.at + 1} / ${d.questions.length}</span></div>
+        <div class="drill-bar"><i style="width:${d.at / d.questions.length * 100}%"></i></div>
+        <p class="drill-who">${esc(q.who)}</p><h1>${esc(q.ask)}</h1><p class="drill-hint">${esc(q.hint)}</p>
+        <div class="drill-answers">${DRILL_ANSWERS.map(a => `<button class="btn btn-on-dark" data-a="${a.id}">${a.label}</button>`).join("")}</div>
+        <p class="drill-foot">${d.at ? `<button data-back>Back</button>` : ""}<button data-stop>Stop the drill</button></p></div></section>`));
+      main.querySelectorAll("[data-a]").forEach(b => b.addEventListener("click", () => {
+        q.answer = b.dataset.a; d.at++;
+        if (d.at === d.questions.length) {
+          d.done = new Date().toISOString();
+          state.drills.push({ id: d.id, site: d.site, date: today(), ready: d.questions.filter(x => x.answer === "ready").length,
+            asked: d.questions.filter(x => x.answer !== "na").length });
+        }
+        save(); again();
+      }));
+      const back = main.querySelector("[data-back]");
+      if (back) back.addEventListener("click", () => { d.at--; save(); again(); });
+      main.querySelector("[data-stop]").addEventListener("click", () => { state.drill = null; save(); again(); });
+      return;
+    }
+    if (d) {
+      const gaps = drillGaps(d), asked = d.questions.filter(q => q.answer !== "na").length;
+      const ready = d.questions.filter(q => q.answer === "ready").length;
+      const mins = Math.max(1, Math.round((new Date(d.done) - new Date(d.started)) / 60000));
+      main.appendChild(h(`<section><h1>Drill result</h1>
+        <p class="muted">${esc(d.site)}, ${esc(d.done.slice(0, 10))}. Finished in about ${mins} minute${mins === 1 ? "" : "s"}.</p>
+        <div class="card"><div class="stat">${ready} of ${asked}</div><p>requests could be answered on the spot.
+          ${gaps.length ? `${gaps.length} could not.` : asked ? "Nothing was missing." : ""}</p>
+          <div class="hero-cta">${gaps.length ? `<button class="btn btn-primary" data-raise ${d.raised ? "disabled" : ""}>${d.raised ? "Actions raised" : `Raise ${gaps.length} corrective action${gaps.length === 1 ? "" : "s"}`}</button>` : ""}
+            <button class="btn" data-new>Run another</button></div></div>
+        <div class="card"><h3>What was asked</h3><ul class="attention">${d.questions.map(q => {
+          const a = DRILL_ANSWERS.find(x => x.id === q.answer);
+          return `<li><div><span class="tag">${esc(q.who)}</span><span class="attention-what">${esc(q.item)}</span>${statusBadge(a.label, a.status)}</div></li>`; }).join("")}</ul></div>
+        <p class="muted small">Practice only. The requests come from Verda's register, compiled ${esc(S.contentReview.compiled)}. An inspector may ask for other things, so check the current law.</p></section>`));
+      const raise = main.querySelector("[data-raise]");
+      if (raise) raise.addEventListener("click", () => {
+        gaps.forEach(q => state.actions.push({ id: uid("act"), title: q.answer === "none" ? `Obtain: ${q.item}` : `File where it can be produced: ${q.item}`,
+          source: "Inspection", client: d.site, owner: "", due: addDays(today(), q.answer === "none" ? 30 : 7),
+          priority: q.answer === "none" ? "High" : "Medium", status: "Open", created: today() }));
+        d.raised = true; save(); syncPending(); again();
+      });
+      main.querySelector("[data-new]").addEventListener("click", () => { state.drill = null; save(); again(); });
+      return;
+    }
+    const cur = currentClient();
+    const indOf = (c) => (c && S.industries.find(i => i.id === c.industry || i.name === c.industry) || S.industries.find(i => i.id === "quarrying") || S.industries[0]).id;
+    main.appendChild(h(`<section><h1>Inspector Drill</h1>
+      <p class="muted">An inspector is at the gate. Ten requests, one at a time: can you put the evidence in their hand right now?</p>
+      <div class="card"><div class="form-row">
+        <label>Site<select id="dr-site">${state.clients.length ? clientOptions() : `<option value="Practice site">Practice site</option>`}</select></label>
+        <label>Country<select id="dr-country">${S.countries.map(c => `<option value="${c.id}" ${c.id === ((cur && cur.country) || state.country) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+        <label>Sector<select id="dr-ind">${S.industries.map(i => `<option value="${i.id}" ${i.id === indOf(cur) ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select></label></div>
+        <button class="btn btn-primary" id="dr-go">Start the drill</button></div>
+      ${state.drills.length ? `<div class="card"><h3>Past drills</h3><div class="table-scroll"><table class="table"><thead><tr><th>Date</th><th>Site</th><th>Answered on the spot</th></tr></thead>
+        <tbody>${state.drills.slice(-10).reverse().map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.site)}</td><td class="mono">${x.ready} of ${x.asked}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</section>`));
+    main.querySelector("#dr-site").addEventListener("change", (e) => {
+      const c = state.clients.find(x => x.name === e.target.value); if (!c) return;
+      if (S.countries.some(x => x.id === c.country)) main.querySelector("#dr-country").value = c.country;
+      main.querySelector("#dr-ind").value = indOf(c);
+    });
+    main.querySelector("#dr-go").addEventListener("click", () => {
+      state.drill = { id: uid("drill"), site: main.querySelector("#dr-site").value, at: 0, started: new Date().toISOString(),
+        questions: drillQuestions(main.querySelector("#dr-country").value, main.querySelector("#dr-ind").value) };
+      save(); again();
+    });
+  }
+
+  /* ========================== COMMUNITY VOICE ==========================
+     Two pages. The public one is opened from a poster by someone with no
+     account; the other is the company's register. With no server the same two
+     pages run against this browser only, and say so. */
+  const VOICE = {
+    en: { name: "English", title: "Tell us what is wrong", about: "What is it about?", what: "What happened, and where?", contact: "Phone or email (optional)",
+      anon: "You do not have to say who you are. If you leave a contact, the company will see it.", send: "Send", sent: "Your report has been sent.",
+      keep: "Write this code down. It is the only way to see the answer.", check: "Already reported? Check the answer", code: "Your code", look: "Check",
+      goes: "This goes to", danger: "If anyone is in danger, call the police or emergency services first.", other: "You can also go to the authority directly:",
+      new: "Sent. Not read yet.", acknowledged: "The company has read it and is working on it.", resolved: "The company says this is resolved.", answer: "Their answer", poster: "Dust? Noise? Blasting? Tell us.", scan: "Scan with your phone. No name needed.",
+      cats: { dust: "Dust or smoke", noise: "Noise", water: "Water", blasting: "Blasting or vibration", waste: "Waste", safety: "Danger or injury", land: "Land or crops", work: "Working conditions", other: "Something else" } },
+    sw: { name: "Kiswahili", title: "Tuambie kuna tatizo gani", about: "Ni kuhusu nini?", what: "Nini kilitokea, na wapi?", contact: "Simu au barua pepe (si lazima)",
+      anon: "Si lazima useme wewe ni nani. Ukiacha mawasiliano, kampuni itayaona.", send: "Tuma", sent: "Ripoti yako imetumwa.",
+      keep: "Andika msimbo huu. Ndiyo njia pekee ya kuona jibu.", check: "Umeshatoa ripoti? Angalia jibu", code: "Msimbo wako", look: "Angalia",
+      goes: "Hii inaenda kwa", danger: "Ikiwa mtu yuko hatarini, piga simu polisi au huduma za dharura kwanza.", other: "Unaweza pia kwenda kwa mamlaka moja kwa moja:",
+      new: "Imetumwa. Bado haijasomwa.", acknowledged: "Kampuni imeisoma na inaishughulikia.", resolved: "Kampuni inasema tatizo limetatuliwa.", answer: "Jibu lao", poster: "Vumbi? Kelele? Milipuko? Tuambie.", scan: "Skani kwa simu yako. Jina si lazima.",
+      cats: { dust: "Vumbi au moshi", noise: "Kelele", water: "Maji", blasting: "Milipuko au mtetemo", waste: "Taka", safety: "Hatari au jeraha", land: "Ardhi au mazao", work: "Mazingira ya kazi", other: "Jambo lingine" } },
+    fr: { name: "Français", title: "Dites-nous ce qui ne va pas", about: "De quoi s'agit-il ?", what: "Que s'est-il passé, et où ?", contact: "Téléphone ou e-mail (facultatif)",
+      anon: "Vous n'êtes pas obligé de dire qui vous êtes. Si vous laissez un contact, l'entreprise le verra.", send: "Envoyer", sent: "Votre signalement a été envoyé.",
+      keep: "Notez ce code. C'est le seul moyen de voir la réponse.", check: "Déjà signalé ? Voir la réponse", code: "Votre code", look: "Voir",
+      goes: "Ce message est envoyé à", danger: "Si quelqu'un est en danger, appelez d'abord la police ou les secours.", other: "Vous pouvez aussi vous adresser directement à l'autorité :",
+      new: "Envoyé. Pas encore lu.", acknowledged: "L'entreprise l'a lu et s'en occupe.", resolved: "L'entreprise indique que c'est résolu.", answer: "Sa réponse", poster: "Poussière ? Bruit ? Tirs de mine ? Dites-le-nous.", scan: "Scannez avec votre téléphone. Sans donner votre nom.",
+      cats: { dust: "Poussière ou fumée", noise: "Bruit", water: "Eau", blasting: "Tirs de mine ou vibrations", waste: "Déchets", safety: "Danger ou blessure", land: "Terres ou cultures", work: "Conditions de travail", other: "Autre chose" } }
+  };
+  const newCode = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[b % 32]).join("");
+
+  /* The practice copy answers the same calls as the server. */
+  const localVoice = {
+    site: async (code) => { const s = state.voice.sites.find(x => x.code === code);
+      if (!s) throw new Error("this poster is no longer in use"); return { site: s.name, org: "your company", country: s.country }; },
+    submit: async (code, d) => {
+      const s = state.voice.sites.find(x => x.code === code), tracking = newCode(12).match(/.{4}/g).join("-");
+      if (!s) throw new Error("this poster is no longer in use");
+      state.voice.concerns.unshift({ id: uid("con"), site: s.name, category: d.category, body: d.body, contact: d.contact || null, status: "new", reply: null, tracking, createdAt: new Date().toISOString() });
+      save(); return { tracking }; },
+    track: async (code) => { const c = state.voice.concerns.find(x => x.tracking.replace(/-/g, "") === code.toUpperCase().replace(/[^0-9A-Z]/g, ""));
+      if (!c) throw new Error("no report has that code"); return c; },
+    list: async () => ({ sites: state.voice.sites.map(s => ({ ...s, url: "" })), concerns: state.voice.concerns }),
+    enable: async (client) => { if (!state.voice.sites.some(s => s.name === client.name)) state.voice.sites.push({ id: client.id, name: client.name, country: client.country, code: newCode(8) }); save(); },
+    disable: async (id) => { state.voice.sites = state.voice.sites.filter(s => s.id !== id); save(); },
+    answer: async (id, status, reply) => { const c = state.voice.concerns.find(x => x.id === id); c.status = status; if (reply) c.reply = reply; save(); }
+  };
+  const serverVoice = {
+    site: (code) => api().voice.site(code), submit: (code, d) => api().voice.submit(code, d), track: (code) => api().voice.track(code),
+    list: async () => { const r = await api().voice.list(state.org.id); state.voice.cache = { org: state.org.id, rows: r.concerns }; save(); return r; },
+    enable: async (client) => {
+      if (!client.serverId) { await syncBoth(); }
+      if (!client.serverId) throw new Error("this site has not reached the server yet. Sync it first, then try again");
+      return api().voice.enable(state.org.id, client.serverId); },
+    disable: (id) => api().voice.disable(state.org.id, id),
+    answer: (id, status, reply) => api().voice.answer(state.org.id, id, { status, reply })
+  };
+  // Signed in to a server, only that organisation's concerns count.
+  function concernRows() {
+    if (!syncable()) return apiOn() ? [] : state.voice.concerns;
+    const c = state.voice.cache;
+    return c && c.org === state.org.id ? c.rows : [];
+  }
+
+  function renderVoicePublic(main, code) {
+    const V = apiOn() ? serverVoice : localVoice;
+    let lang = VOICE[state.lang] ? state.lang : "en", site = null, problem = "";
+    const draw = () => {
+      const t = VOICE[lang];
+      const country = site && VERDA_SEED.countries.find(c => c.id === site.country);
+      main.innerHTML = `<div class="voice-page"><header>${terrain()}
+          <div class="voice-langs" role="group" aria-label="Language">${Object.entries(VOICE).map(([id, v]) =>
+            `<button data-lang="${id}" aria-pressed="${id === lang}">${v.name}</button>`).join("")}</div>
+          <p>${site ? esc(site.site) : "Verda"}</p><h1>${t.title}</h1></header>
+        <div class="voice-body">
+        ${apiOn() ? "" : `<div class="notice-card card"><p class="small"><strong>Practice copy.</strong> This stays in this browser and goes to nobody.
+          <a href="#/concerns">Back to Community Voice</a></p></div>`}
+        ${site ? `<form id="v-form"><p class="voice-to">${t.goes} <strong>${esc(site.org)}</strong>.</p>
+          <fieldset><legend>${t.about}</legend><div class="voice-cats">${Object.entries(t.cats).map(([id, label]) =>
+            `<label><input type="radio" name="category" value="${id}" required /><span>${label}</span></label>`).join("")}</div></fieldset>
+          <label>${t.what}<textarea name="body" rows="5" minlength="5" maxlength="4000" required></textarea></label>
+          <label>${t.contact}<input name="contact" maxlength="200" autocomplete="off" /></label><p class="small muted">${t.anon}</p>
+          <button class="btn btn-primary voice-send">${t.send}</button><p class="voice-msg" role="alert"></p></form>`
+          : `<p>${esc(problem)}</p>`}
+        <details class="card" ${site ? "" : "open"}><summary>${t.check}</summary><form id="v-track"><label>${t.code}<input name="code" autocomplete="off" required /></label>
+          <button class="btn">${t.look}</button><div role="status" id="v-status"></div></form></details>
+        <p class="small muted">${t.danger}</p>
+        ${country ? `<p class="small muted">${t.other} ${country.regulators.slice(0, 3).map(r => `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.abbr || r.name)}</a>`).join(", ")}</p>` : ""}
+        </div></div>`;
+      main.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => {
+        const old = main.querySelector("#v-form"), keep = old && Object.fromEntries(new FormData(old));
+        lang = b.dataset.lang; draw();
+        const f = main.querySelector("#v-form");
+        if (f && keep) { f.body.value = keep.body; f.contact.value = keep.contact; if (keep.category) f.category.value = keep.category; }
+      }));
+      const form = main.querySelector("#v-form");
+      if (form) form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = form.querySelector(".voice-send"); btn.disabled = true;
+        try {
+          const res = await V.submit(code, { ...Object.fromEntries(new FormData(form)), language: lang });
+          form.innerHTML = `<div class="voice-done" role="status"><h2>${t.sent}</h2><p>${t.keep}</p><p class="voice-code">${esc(res.tracking)}</p></div>`;
+        } catch (err) { form.querySelector(".voice-msg").textContent = err.message; btn.disabled = false; }
+      });
+      main.querySelector("#v-track").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const out = main.querySelector("#v-status");
+        try {
+          const c = await V.track(e.target.code.value);
+          out.innerHTML = `<p><strong>${t[c.status]}</strong></p>${c.reply ? `<p>${t.answer}: ${esc(c.reply)}</p>` : ""}`;
+        } catch (err) { out.innerHTML = `<p>${esc(err.message)}</p>`; }
+      });
+    };
+    V.site(code).then(s => { site = s; }, err => { problem = err.message; }).then(draw);
+  }
+
+  function qrSvg(text) {
+    const q = qrcode(0, "M"); q.addData(text); q.make();
+    return q.createSvgTag({ cellSize: 6, margin: 24, scalable: true });
+  }
+  function posterHtml(site) {
+    const real = !!site.url;
+    return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Community Voice poster</title><style>
+      @page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"IBM Plex Sans","Segoe UI",Arial,sans-serif;color:#0b1611;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .p{width:210mm;min-height:296mm;margin:auto;padding:16mm;display:flex;flex-direction:column;background:#0d3323;color:#fff;position:relative}
+      h1{font-size:33pt;line-height:1.08;margin:0 0 5mm}h1.s{font-size:20pt;font-weight:500;margin:0 0 3mm;opacity:.9}.q{background:#fff;border-radius:7mm;padding:3mm;width:104mm;margin:7mm auto}.q svg{width:100%;height:auto;display:block}
+      .c{display:grid;gap:2mm;font-size:13pt;text-align:center}.u{font:10pt monospace;word-break:break-all;text-align:center;margin:4mm 0}.f{margin-top:auto;font-size:11pt;border-top:1px solid #ffffff55;padding-top:5mm}
+      .x{position:absolute;inset:40% 0 auto;text-align:center;font-size:62pt;font-weight:700;color:#d03b3b;transform:rotate(-18deg)}</style>
+      <div class="p"><h1>${VOICE.en.poster}</h1><h1 class="s" lang="sw">${VOICE.sw.poster}</h1><h1 class="s" lang="fr">${VOICE.fr.poster}</h1>
+      <div class="q">${qrSvg(real ? site.url : "Verda sample poster. Not connected.")}</div>
+      <div class="c"><div>${VOICE.en.scan}</div><div lang="sw">${VOICE.sw.scan}</div><div lang="fr">${VOICE.fr.scan}</div></div>
+      ${real ? `<p class="u">${esc(site.url)}</p>` : `<div class="x">SAMPLE</div>`}<div class="f"><strong>${esc(site.name)}</strong></div></div></html>`;
+  }
+
+  function renderConcerns(main) {
+    const live = syncable(), V = live ? serverVoice : localVoice;
+    const mayAnswer = !live || state.org.role !== "viewer", mayAdmin = !live || ["owner", "admin"].includes(state.org.role);
+    main.appendChild(h(`<section><h1>Community Voice</h1>
+      <p class="muted">A poster at the gate lets neighbours and workers report a concern by phone, with no account and no name, and see your answer.</p>
+      <div id="cv"></div></section>`));
+    const box = main.querySelector("#cv");
+    if (apiOn() && !live) { box.innerHTML = `<div class="card"><p>Log in to see the concerns raised about your sites.</p></div>`; return; }
+    async function draw() {
+      let data;
+      try { data = await V.list(); }
+      catch (err) { box.innerHTML = `<div class="card"><p>Concerns could not be loaded: ${esc(err.message)}.</p></div>`; return; }
+      if (!box.isConnected) return;
+      const off = state.clients.filter(c => !data.sites.some(s => live ? s.id === c.serverId : s.name === c.name));
+      const open = data.concerns.filter(c => c.status !== "resolved").length;
+      const EN = VOICE.en.cats;
+      box.innerHTML = `
+        ${live ? "" : `<div class="card notice-card"><p class="small"><strong>Practice mode.</strong> With no server, reports stay in this browser and posters are marked SAMPLE.
+          Try the whole thing here; real posters need Verda running online.</p></div>`}
+        <div class="card"><h3>Posters</h3>
+          ${data.sites.length ? `<ul class="attention">${data.sites.map((s, i) => `<li><div><span class="attention-what">${esc(s.name)}</span>
+            <button class="btn btn-sm" data-poster="${i}">Download poster</button><a class="btn btn-sm" href="#/voice?s=${esc(s.code)}">See what neighbours see</a>
+            ${mayAdmin ? `<button class="btn btn-ghost btn-sm" data-off="${esc(s.id)}">Switch off</button>` : ""}</div></li>`).join("")}</ul>` : ""}
+          ${!state.clients.length ? `<p>Add a site under <a href="#/clients">Clients &amp; Compliance Care Plans</a> first. Each poster belongs to one site.</p>`
+            : mayAdmin && off.length ? `<div class="form-row"><select id="cv-site" aria-label="Site">${off.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>
+              <button class="btn btn-primary" id="cv-on">Make a poster</button></div><p class="small" id="cv-msg" role="alert"></p>` : ""}</div>
+        <div class="card"><h3>Concerns${data.concerns.length ? ` (${open} open)` : ""}</h3>
+          <p class="muted small">Aim to acknowledge within 7 days and answer within 30. These are Verda's targets, not legal limits. A concern cannot be deleted.</p>
+          ${data.concerns.map(c => `<article class="concern"><header><span class="tag">${esc(EN[c.category] || c.category)}</span><strong>${esc(c.site)}</strong>
+              <span class="muted small">${esc(String(c.createdAt).slice(0, 10))}</span>${statusBadge(c.status === "new" ? "New" : c.status === "acknowledged" ? "Acknowledged" : "Resolved", c.status === "new" ? "critical" : c.status === "acknowledged" ? "warning" : "good")}</header>
+            <p class="concern-body">${esc(c.body)}</p>${c.contact ? `<p class="small muted">Contact: ${esc(c.contact)}</p>` : ""}
+            ${c.reply ? `<p class="small"><strong>Your answer:</strong> ${esc(c.reply)}</p>` : ""}
+            ${mayAnswer && c.status !== "resolved" ? `<label>Answer (the person who reported it will read this)<textarea rows="2" maxlength="2000"></textarea></label>
+              <div class="hero-cta">${c.status === "new" ? `<button class="btn btn-sm" data-set="acknowledged" data-id="${esc(c.id)}">Acknowledge</button>` : ""}
+                <button class="btn btn-primary btn-sm" data-set="resolved" data-id="${esc(c.id)}">Resolve with this answer</button></div><p class="small" role="alert"></p>` : ""}</article>`).join("")
+            || `<p class="muted">Nobody has raised anything yet.</p>`}</div>`;
+      box.querySelectorAll("[data-poster]").forEach(b => b.addEventListener("click", () => {
+        const s = data.sites[Number(b.dataset.poster)];
+        saveFile(`Community-Voice-${s.name.replace(/[^\w-]+/g, "-")}.html`, posterHtml(s), "text/html");
+      }));
+      box.querySelectorAll("[data-off]").forEach(b => b.addEventListener("click", async () => {
+        if (!confirm("Switch this poster off? Printed copies stop working for good. A new poster will have a new code.")) return;
+        try { await V.disable(b.dataset.off); draw(); } catch (err) { alert(err.message); }
+      }));
+      const on = box.querySelector("#cv-on");
+      if (on) on.addEventListener("click", async () => {
+        on.disabled = true;
+        try { await V.enable(state.clients.find(c => c.id === box.querySelector("#cv-site").value)); draw(); }
+        catch (err) { box.querySelector("#cv-msg").textContent = err.message; on.disabled = false; }
+      });
+      box.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", async () => {
+        const art = b.closest(".concern"), reply = art.querySelector("textarea").value.trim(), msg = art.querySelector("[role=alert]");
+        if (b.dataset.set === "resolved" && reply.length < 5) { msg.textContent = "Write what was done first. The person who reported it will read this."; return; }
+        try { await V.answer(b.dataset.id, b.dataset.set, reply); draw(); } catch (err) { msg.textContent = err.message; }
+      }));
+    }
+    draw();
+  }
+
   /* ============================ DASHBOARD ============================ */
   /* The dashboard is two different screens wearing one name.
      Signed out, a visitor is deciding whether this product is for them, and a
@@ -1275,7 +1699,7 @@
     const countryList = S.countries.map(c => c.name).join(" · ");
     main.appendChild(h(`
       <section>
-        <div class="hero-lg">
+        <div class="hero-lg">${terrain()}
           <span class="hero-eyebrow">${icon("globe")}${esc(countryList)}</span>
           <h1>Know what the law asks of your site. Before it asks.</h1>
           <p class="hero-lead">Verda is environmental, health and safety compliance monitoring for industrial
@@ -1294,6 +1718,19 @@
               <div class="proof-value">${esc(String(f.value))}</div>
               <div class="proof-label">${esc(f.label)}</div>
             </div>`).join("")}
+        </div>
+
+        <div class="mk-head">
+          <div class="mk-eyebrow">Made for this work</div>
+          <h2>Ready before the inspector, honest with the neighbours</h2>
+        </div>
+        <div class="signature">
+          <a href="#/drill" class="sig sig-dark">${terrain()}<span>${icon("drill")}</span><h3>Inspector Drill</h3>
+            <p>Ten requests from your country's register, one at a time. Whatever you can't produce becomes a corrective action.</p></a>
+          <a href="#/concerns" class="sig"><span>${icon("concerns")}</span><h3>Community Voice</h3>
+            <p>A poster at the gate. Neighbours scan it, report without a name, and read your answer in English, Kiswahili or French.</p></a>
+          <a href="#/dashboard" class="sig" id="sig-pulse"><span>${icon("dashboard")}</span><h3>Site Pulse</h3>
+            <p>Every permit, inspection, certificate and action by deadline, with a morning brief for the team's WhatsApp.</p></a>
         </div>
 
         <div class="mk-head">
@@ -1369,17 +1806,16 @@
         </div>
 
         <div class="card notice-card" style="margin-top:22px">
-          <h4>What this build is</h4>
-          <p class="small">Verda runs entirely in your browser — your data is saved on this device and goes
-            nowhere else. AI drafting, payments and multi-user sign-in are simulated pending backend
-            integration, and the app says so wherever it matters. The regulatory content is a starting
-            register compiled from public sources, with a dated review cycle: verify every instrument and
-            permit against the current law before relying on it.</p>
+          <h4>What this ${apiOn() ? "register" : "build"} is</h4>
+          <p class="small">${apiOn() ? "" : `This copy runs entirely in your browser: your data is saved on this device and goes
+            nowhere else. AI drafting, payments and sign-in are simulated here, and the app says so where it matters. `}The
+            regulatory content is a starting register compiled from public sources, with a dated review cycle: verify every
+            instrument and permit against the current law before relying on it.</p>
         </div>
       </section>
     `));
 
-    ["hero-signup", "cta-signup"].forEach(id => {
+    ["hero-signup", "cta-signup", "sig-pulse"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("click", (e) => { e.preventDefault(); openAuthModal("signup"); });
     });
@@ -1391,14 +1827,7 @@
     const permitsSoon = state.clients.filter(c => new Date(c.permitExpiry) < new Date(Date.now() + 60 * 86400000));
     main.appendChild(h(`
       <section>
-        <div class="page-header">
-          <div class="page-header-text">
-            <!-- Not the first token: "A. Nakato" greeted as "Welcome back, A." -->
-            <h1>Welcome back, ${esc(state.user.name || "")}</h1>
-            <p class="muted">${esc(state.user.role) || "Signed in"} · ${creditBalance()} credits ·
-              jurisdiction: ${esc(countryName(state.country))}</p>
-          </div>
-        </div>
+        ${pulsePanel()}
         <div class="grid grid-3">
           ${statCard("clients", "Active Compliance Care Plans", state.clients.length, "Recurring clients under a Verda compliance care plan.")}
           ${statCard("warn", "Permits due within 60 days", permitsSoon.length, "Check Checklists → Permits for the full list.", permitsSoon.length > 0)}
@@ -1437,6 +1866,15 @@
       </section>
     `));
     wireSectorChips(main);
+    main.querySelector("#pulse-brief").addEventListener("click", openBrief);
+    // The pulse counts community concerns, which live on the server. Redraw
+    // only if they changed, and only if this screen is still the one showing.
+    if (syncable()) {
+      const before = JSON.stringify(concernRows());
+      serverVoice.list().then(() => {
+        if (JSON.stringify(concernRows()) !== before && currentSectionId() === "dashboard" && !standaloneRoute()) route();
+      }).catch(() => { /* offline: the last known list stands */ });
+    }
   }
 
   function wireSectorChips(main) {
@@ -1806,6 +2244,17 @@
       renderTopbar();
       route();
     });
+  }
+
+  /* On a phone the sidebar is a drawer, opened from a bar at the thumb. */
+  function closeNav() { document.body.classList.remove("nav-open"); }
+  function buildTabbar() {
+    const bar = document.getElementById("tabbar");
+    bar.innerHTML = ["dashboard", "incidents", "actions", "drill"].map(id => {
+      const s = SECTIONS.find(x => x.id === id);
+      return `<a href="#/${id}" data-id="${id}">${icon(id)}<span>${s.label().replace(/ \(.*/, "")}</span></a>`;
+    }).join("") + `<button id="nav-toggle" aria-controls="sidebar">${icon("menu")}<span>${T().menu}</span></button>`;
+    bar.querySelector("#nav-toggle").addEventListener("click", () => document.body.classList.toggle("nav-open"));
   }
 
   function renderTopbar() {
@@ -6410,8 +6859,8 @@
         </div>
         <div class="card">
           <h3>Register</h3>
-          <table class="table"><thead><tr><th>Hazard</th><th>Area</th><th>Score</th><th>Band</th><th>Controls</th><th>Owner</th><th></th></tr></thead>
-          <tbody id="risk-rows"></tbody></table>
+          <div class="table-scroll"><table class="table"><thead><tr><th>Hazard</th><th>Area</th><th>Score</th><th>Band</th><th>Controls</th><th>Owner</th><th></th></tr></thead>
+          <tbody id="risk-rows"></tbody></table></div>
         </div>
       </section>`));
 
@@ -6504,8 +6953,8 @@
         </div>
         <div class="card">
           <h3>Action tracker</h3>
-          <table class="table"><thead><tr><th>Action</th><th>Source</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th></th></tr></thead>
-          <tbody id="act-rows"></tbody></table>
+          <div class="table-scroll"><table class="table"><thead><tr><th>Action</th><th>Source</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+          <tbody id="act-rows"></tbody></table></div>
         </div>
       </section>`));
 
@@ -7219,6 +7668,10 @@
     buildNav();
     renderTopbar();
     route();
+    // Tapping the section already open changes no hash, so close on the tap too.
+    document.getElementById("sidebar").addEventListener("click", (e) => { if (e.target.closest("a")) closeNav(); });
+    document.getElementById("nav-scrim").addEventListener("click", closeNav);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeNav(); });
 
     // Paint first, then ask the server who is signed in. The page must never
     // wait on a network call to become usable.
@@ -7232,7 +7685,7 @@
         .catch(() => { /* still queued; the Credits screen says so */ });
     });
 
-    window.addEventListener("hashchange", () => { window.__verdaMapActive = false; buildNav(); route(); });
+    window.addEventListener("hashchange", () => { window.__verdaMapActive = false; buildNav(); route(); window.scrollTo(0, 0); });
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => { /* offline support best-effort */ });

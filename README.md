@@ -299,6 +299,24 @@ sub-sections in the sidebar:
   by suppliers like Honeywell, DuPont, MSA Safety and SafeSourceDirect — no
   branded products reproduced), **Free IEC Materials**, **Skills Advisor**.
 
+### Three features built for this market
+
+- **Site Pulse** (the dashboard): every dated obligation in every register, by
+  deadline. The ring is a count, on time out of tracked, not a score. The
+  morning brief opens in WhatsApp with the text ready to send.
+- **Inspector Drill**: ten "show me" requests drawn from the country's permit
+  register and the sector's checklist. Whatever cannot be produced becomes a
+  corrective action. Works offline.
+- **Community Voice**: a QR poster for each site. Neighbours and workers report a
+  concern with no account and no name, in English, Kiswahili or French, and read
+  the answer with a code. Concerns cannot be deleted. Needs the server; without
+  it the app runs a practice copy and marks its posters SAMPLE.
+
+The Kiswahili and French wording has not been checked by a native speaker. Do
+that before printing posters.
+
+`app/qr.js` is qrcode-generator 2.0.4 by Kazuhiko Arase (MIT), unmodified.
+
 ## How it makes money
 
 `docs/monetisation.md` sets out both revenue lines and, importantly, which

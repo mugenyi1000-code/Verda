@@ -202,6 +202,14 @@ fields gets filled in from memory at the end of the shift.
 
 ---
 
+### Dark ground, light work
+
+The frame is dark (`--deep`), the work is light. Contour lines (`terrain()` in
+`app.js`) are the only decoration, and only on surfaces that open something: the
+landing hero, the pulse, the drill and the public Community Voice page. `--lime`
+is for use on `--deep` only; it fails contrast on white. On phones the sidebar
+becomes a drawer opened from the bottom bar.
+
 ## 6. Rules worth restating to any builder
 
 1. **Colour is never the only signal.** Dot, word, stripe, value label.

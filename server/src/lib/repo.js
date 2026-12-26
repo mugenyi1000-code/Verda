@@ -31,7 +31,8 @@ const TENANT_TABLES = {
   reports: { softDelete: false, touch: true },
   credit_ledger: { softDelete: false, touch: false },
   payments: { softDelete: false, touch: true },
-  subscriptions: { softDelete: false, touch: true }
+  subscriptions: { softDelete: false, touch: true },
+  concerns: { softDelete: false, touch: true }
 };
 
 function assertTenantTable(table) {
@@ -339,6 +340,49 @@ export async function photoForReport(reportId, attachmentId) {
   return one(
     `select * from attachments where id = $1 and report_id = $2 and deleted_at is null`,
     [attachmentId, reportId]);
+}
+
+/* ---- community voice ---- */
+
+/* Public lookups: the poster's code and the reporter's code are the
+   authorisation, so these two take no orgId. */
+export const siteByVoiceCode = (code) => one(
+  `select s.id, s.org_id, s.name, s.country, o.name as org_name from sites s join orgs o on o.id = s.org_id
+   where s.voice_code = $1 and s.deleted_at is null and o.deleted_at is null`, [code]);
+export const concernByTracking = (hash) => one(
+  `select c.*, s.name as site_name from concerns c join sites s on s.id = c.site_id where c.tracking_hash = $1`, [hash]);
+
+/* Switching on twice keeps the first code: the posters are already on a wall. */
+export async function setVoiceCode(orgId, siteId, code) {
+  assertOrg(orgId);
+  return one(`update sites set voice_code = coalesce(voice_code, $3)
+              where org_id = $1 and id = $2 and deleted_at is null returning id, voice_code`, [orgId, siteId, code]);
+}
+export async function clearVoiceCode(orgId, siteId) {
+  assertOrg(orgId);
+  return one(`update sites set voice_code = null where org_id = $1 and id = $2 returning id`, [orgId, siteId]);
+}
+export async function createConcern(orgId, c) {
+  assertOrg(orgId);
+  return one(`insert into concerns (id, org_id, site_id, tracking_hash, category, body, language, contact)
+              values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+    [newId("con"), orgId, c.siteId, c.trackingHash, c.category, c.body, c.language, c.contact]);
+}
+/* A resolved concern can be answered again but not put back to "acknowledged",
+   and the first acknowledgement date is never moved. */
+export async function answerConcern(orgId, id, status, reply) {
+  assertOrg(orgId);
+  return one(
+    `update concerns set status = case when status = 'resolved' then 'resolved' else $3 end,
+       reply = coalesce($4, reply), acknowledged_at = coalesce(acknowledged_at, now()),
+       resolved_at = case when $3 = 'resolved' then coalesce(resolved_at, now()) else resolved_at end,
+       updated_at = now()
+     where org_id = $1 and id = $2 returning id, status`, [orgId, id, status, reply]);
+}
+export async function adminEmails(orgId) {
+  assertOrg(orgId);
+  return query(`select u.email from memberships m join users u on u.id = m.user_id
+                where m.org_id = $1 and m.role in ('owner', 'admin')`, [orgId]);
 }
 
 /* ---- payments ---- */

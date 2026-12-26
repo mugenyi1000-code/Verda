@@ -12,6 +12,7 @@ import attachmentRoutes from "./routes/attachments.js";
 import syncRoutes from "./routes/sync.js";
 import shareRoutes from "./routes/shares.js";
 import paymentRoutes from "./routes/payments.js";
+import voiceRoutes from "./routes/voice.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -89,6 +90,7 @@ export async function buildApp({ logger = false } = {}) {
   await app.register(syncRoutes);
   await app.register(shareRoutes);
   await app.register(paymentRoutes);
+  await app.register(voiceRoutes);
 
   return app;
 }
