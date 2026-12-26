@@ -19,7 +19,9 @@ const APP = path.join(__dirname, "..", "app");
 const OUT_DIR = path.join(__dirname, "..", "dist");
 const read = (f) => fs.readFileSync(path.join(APP, f), "utf8");
 
-const css = read("styles.css");
+// Photographs travel inside the stylesheet: a single file has no img/ folder.
+const css = read("styles.css").replace(/url\("\.\/img\/([\w-]+)\.webp"\)/g, (_, name) =>
+  `url("data:image/webp;base64,${fs.readFileSync(path.join(APP, "img", name + ".webp")).toString("base64")}")`);
 let appJs = read("app.js");
 const dataJs = read("data.js");
 const aiJs = read("ai.js");

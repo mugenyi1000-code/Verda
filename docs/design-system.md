@@ -204,9 +204,11 @@ fields gets filled in from memory at the end of the shift.
 
 ### Dark ground, light work
 
-The frame is dark (`--deep`), the work is light. Contour lines (`terrain()` in
-`app.js`) are the only decoration, and only on surfaces that open something: the
-landing hero, the pulse, the drill and the public Community Voice page. `--lime`
+The frame is dark (`--deep`), the work is light. Photographs (`app/img`) head the landing
+page and every section, always under a gradient of `--deep` so text keeps its
+contrast. Contour lines (`terrain()` in `app.js`) are used where a photograph
+would compete with a figure or a question: the pulse, the drill and the public
+Community Voice page. `--lime`
 is for use on `--deep` only; it fails contrast on white. On phones the sidebar
 becomes a drawer opened from the bottom bar.
 

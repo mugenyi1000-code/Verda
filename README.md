@@ -315,6 +315,9 @@ sub-sections in the sidebar:
 The Kiswahili and French wording has not been checked by a native speaker. Do
 that before printing posters.
 
+The photographs in `app/img` were generated with Canva. They show no real site,
+client or person, so do not caption them as if they did.
+
 `app/qr.js` is qrcode-generator 2.0.4 by Kazuhiko Arase (MIT), unmodified.
 
 ## How it makes money

@@ -969,18 +969,17 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 .drill :focus-visible, .voice-page header :focus-visible { outline-color: var(--lime); }
 .brand .logo { background: var(--deep); color: var(--lime); }
 
-.hero-lg, .pulse, .drill, .sig.sig-dark, .voice-page header {
+.hero-lg, .pulse, .drill, .voice-page header {
   background: radial-gradient(ellipse 70% 100% at 95% 0%, var(--deep-2), transparent 70%), var(--deep); color: #fff;
 }
 .hero-lg::before, .hero-lg::after { display: none; }
-.hero-lg > .terrain, .sig > .terrain { position: absolute; }
 .hero-lg h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); }
 .btn-invert { background: var(--lime); border-color: var(--lime); color: #0b1611; }
 .btn-invert:hover { background: #fff; border-color: #fff; color: #0b1611; }
 
 .pulse, .drill { position: relative; overflow: hidden; border-radius: var(--r-feature); margin-bottom: 20px; }
 .pulse { display: flex; align-items: center; gap: 38px; padding: 36px 40px; }
-.pulse > :not(.terrain), .drill > :not(.terrain), .sig > :not(.terrain) { position: relative; }
+.pulse > :not(.terrain), .drill > :not(.terrain) { position: relative; }
 .pulse h1 { color: #fff; font-size: clamp(1.6rem, 3.4vw, 2.3rem); margin: 0 0 8px; }
 .pulse p { margin: 0 0 20px; opacity: .9; }
 .pulse .pulse-hello { margin-bottom: 6px; color: var(--lime); font-weight: 600; opacity: 1; }
@@ -1009,10 +1008,6 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 .sig .icon { width: 28px; height: 28px; color: var(--brand-1); }
 .sig h3 { margin: 34px 0 6px; font-size: 1.2rem; }
 .sig p { margin: 0; color: var(--muted); }
-.sig.sig-dark { border: 0; color: #fff; }
-.sig-dark h3 { color: #fff; font-size: 1.5rem; }
-.sig-dark p { color: rgba(255,255,255,.86); }
-.sig-dark .icon { color: var(--lime); }
 @media (max-width: 900px) { .signature { grid-template-columns: 1fr; } .sig h3 { margin-top: 16px; } }
 
 .drill { padding: 30px 40px 26px; min-height: 480px; display: flex; flex-direction: column; }
@@ -1086,3 +1081,51 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
   .drill { padding: 22px 20px; min-height: calc(100vh - 190px); }
   .drill-answers { grid-template-columns: 1fr; }
 }
+
+/* ---- Photographs ---------------------------------------------------------
+   Always under a gradient of the theme's dark ground, so text keeps its
+   contrast whatever the picture is doing behind it. */
+:root {
+  --photo-quarry: url("./img/quarry.webp");
+  --photo-inspector: url("./img/inspector.webp");
+  --photo-community: url("./img/community.webp");
+  --photo-water: url("./img/water.webp");
+  --photo-factory: url("./img/factory.webp");
+  --veil: linear-gradient(90deg, var(--deep) 0%, var(--deep) 34%, color-mix(in srgb, var(--deep) 72%, transparent) 58%, transparent 100%);
+}
+[data-photo="quarry"] { --photo: var(--photo-quarry); }
+[data-photo="inspector"] { --photo: var(--photo-inspector); }
+[data-photo="community"] { --photo: var(--photo-community); }
+[data-photo="water"] { --photo: var(--photo-water); }
+[data-photo="factory"] { --photo: var(--photo-factory); }
+
+.hero-lg {
+  background: linear-gradient(90deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 88%, transparent) 38%, color-mix(in srgb, var(--deep) 30%, transparent) 72%, transparent 100%),
+    var(--photo-quarry) center / cover, var(--deep);
+  padding: 68px 52px 60px;
+}
+.page-header {
+  background: var(--veil), var(--photo) right 42% / 62% auto no-repeat, var(--deep);
+  border: 0; color: #fff; padding: 34px 32px; min-height: 168px;
+}
+.page-header h1 { color: #fff; font-size: clamp(1.6rem, 3vw, 2.15rem); }
+.page-header p, .page-header .muted { color: rgba(255,255,255,.88); max-width: 56ch; }
+.page-header a:not(.btn) { color: var(--lime); }
+.sig { background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 88%, transparent) 38%, transparent 82%), var(--photo) var(--focus, center) top / cover no-repeat, var(--deep);
+  border: 0; color: #fff; min-height: 340px; display: flex; flex-direction: column; }
+.sig[data-photo="inspector"] { --focus: 88%; }
+.sig[data-photo="community"] { --focus: 22%; }
+.sig .icon { color: var(--lime); }
+.sig > span { width: 48px; height: 48px; border-radius: 12px; background: var(--deep); display: grid; place-items: center; margin-bottom: auto; }
+.sig h3 { color: #fff; font-size: 1.35rem; margin-top: 20px; }
+.sig p { color: rgba(255,255,255,.9); }
+.cta-band { background: var(--veil), var(--photo-water) right 55% / 60% auto no-repeat, var(--deep); border: 0; }
+.cta-band h3 { color: #fff; }
+.cta-band p { color: rgba(255,255,255,.88); }
+@media (max-width: 760px) {
+  .hero-lg { padding: 40px 24px 34px; background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 82%, transparent) 65%, color-mix(in srgb, var(--deep) 68%, transparent) 100%), var(--photo-quarry) 72% center / cover, var(--deep); }
+  .page-header { min-height: 0; padding: 26px 20px; background: linear-gradient(90deg, color-mix(in srgb, var(--deep) 92%, transparent), color-mix(in srgb, var(--deep) 62%, transparent)), var(--photo) center / cover, var(--deep); }
+  .cta-band { background: linear-gradient(color-mix(in srgb, var(--deep) 84%, transparent), color-mix(in srgb, var(--deep) 84%, transparent)), var(--photo-water) center / cover, var(--deep); }
+  .sig { min-height: 260px; }
+}
+@media print { .page-header { background: none; color: #000; } .page-header h1, .page-header p { color: #000; } }

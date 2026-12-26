@@ -885,27 +885,33 @@
 
   /* Which illustration heads each module page. Dashboard is excluded — it
      leads with the hero and the pillar gallery instead. */
-  const SECTION_ILLUS = {
-    drill: "audit", concerns: "people", analytics: "governance", incidents: "safety", risk: "safety", audits: "audit",
-    inspections: "audit", tor: "documents",
-    records: "people", maps: "sitemap", actions: "audit", reporting: "documents",
-    esia: "wildlife", training: "training", workflows: "governance", clients: "people",
-    checklists: "industry", documents: "documents", credits: "governance", revenue: "governance", plans: "revenue",
-    solutions: "industry", resources: "training", supplies: "supplies",
-    iec: "health", skills: "training",
-    screening: "sitemap", monitors: "people", toolbox: "audit"
-  };
+  /* Which photograph heads which section (app/img). */
+  const SECTION_PHOTO = Object.fromEntries(Object.entries({
+    quarry: "risk maps solutions screening esia reporting",
+    inspector: "drill audits inspections incidents monitors actions checklists clients",
+    community: "concerns resources iec",
+    water: "toolbox records tor analytics",
+    factory: "training workflows skills supplies documents credits revenue plans"
+  }).flatMap(([photo, ids]) => ids.split(" ").map(id => [id, photo])));
 
-  /* Give every module page a picture without touching 20 render functions:
-     wrap its <h1> (and the lead paragraph after it) beside an illustration. */
+  /* Give every module page a photograph without touching 20 render functions:
+     wrap its <h1> (and the lead paragraph after it) in a header band. Sections
+     that already draw their own band keep it. */
   function addPageHeaderIllustration(main, sectionId) {
-    const name = SECTION_ILLUS[sectionId];
-    if (!name) return;
+    const photo = SECTION_PHOTO[sectionId];
+    if (!photo) return;
     const h1 = main.querySelector("h1");
     if (!h1 || h1.closest(".hero, .drill, .pulse")) return;
+    const own = h1.closest(".page-header");
+    if (own) {
+      own.dataset.photo = photo;
+      own.querySelectorAll(".page-header-illus").forEach(el => el.remove());
+      return;
+    }
 
     const wrap = document.createElement("div");
     wrap.className = "page-header";
+    wrap.dataset.photo = photo;
     const text = document.createElement("div");
     text.className = "page-header-text";
     h1.parentNode.insertBefore(wrap, h1);
@@ -913,7 +919,6 @@
     wrap.appendChild(text);
     text.appendChild(h1);
     if (lead) text.appendChild(lead);
-    wrap.insertAdjacentHTML("beforeend", illustration(name, "page-header-illus"));
   }
 
   function currentSectionId() {
@@ -1699,7 +1704,7 @@
     const countryList = S.countries.map(c => c.name).join(" · ");
     main.appendChild(h(`
       <section>
-        <div class="hero-lg">${terrain()}
+        <div class="hero-lg">
           <span class="hero-eyebrow">${icon("globe")}${esc(countryList)}</span>
           <h1>Know what the law asks of your site. Before it asks.</h1>
           <p class="hero-lead">Verda is environmental, health and safety compliance monitoring for industrial
@@ -1725,11 +1730,11 @@
           <h2>Ready before the inspector, honest with the neighbours</h2>
         </div>
         <div class="signature">
-          <a href="#/drill" class="sig sig-dark">${terrain()}<span>${icon("drill")}</span><h3>Inspector Drill</h3>
+          <a href="#/drill" class="sig" data-photo="inspector"><span>${icon("drill")}</span><h3>Inspector Drill</h3>
             <p>Ten requests from your country's register, one at a time. Whatever you can't produce becomes a corrective action.</p></a>
-          <a href="#/concerns" class="sig"><span>${icon("concerns")}</span><h3>Community Voice</h3>
+          <a href="#/concerns" class="sig" data-photo="community"><span>${icon("concerns")}</span><h3>Community Voice</h3>
             <p>A poster at the gate. Neighbours scan it, report without a name, and read your answer in English, Kiswahili or French.</p></a>
-          <a href="#/dashboard" class="sig" id="sig-pulse"><span>${icon("dashboard")}</span><h3>Site Pulse</h3>
+          <a href="#/dashboard" class="sig" data-photo="factory" id="sig-pulse"><span>${icon("dashboard")}</span><h3>Site Pulse</h3>
             <p>Every permit, inspection, certificate and action by deadline, with a morning brief for the team's WhatsApp.</p></a>
         </div>
 
@@ -1802,7 +1807,7 @@
             <p>Signing up is free and takes an email. You get ${S.freeSignupCredits} credits to try the
               reporting and drafting tools, and the free tools stay free either way.</p>
           </div>
-          <a class="btn btn-primary" href="#/dashboard" id="cta-signup">${T().signup}</a>
+          <a class="btn btn-invert" href="#/dashboard" id="cta-signup">${T().signup}</a>
         </div>
 
         <div class="card notice-card" style="margin-top:22px">
@@ -7206,7 +7211,7 @@
         <div class="card">
           <h3>Why this is defensible</h3>
           <ul class="checklist">
-            <li>Coverage: 18 sectors with real checklists, not one vertical.</li>
+            <li>Coverage: ${S.industries.length} sectors with real checklists, not one vertical.</li>
             <li>Two reporting frameworks — national (NEMA-style) and IFC PS1–PS8 for lender-financed clients.</li>
             <li>Works offline on remote sites, which most cloud EHS tools do not.</li>
             <li>Five languages, so it travels beyond one market.</li>

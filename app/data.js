@@ -2313,7 +2313,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
   platformPlans: [
     { id: "free", name: "Starter", price: 0, per: "month", seats: "1 site, 1 user",
       pitch: "Prove the value on one site before paying anything.",
-      features: ["All 18 sector checklists", "Incidents, risk register and actions", "Verda Reporting (1 report/month)", "Free IEC materials", "Community access"],
+      features: ["All 21 sector checklists", "Incidents, risk register and actions", "Verda Reporting (1 report/month)", "Free IEC materials", "Community access"],
       cta: "Free forever" },
     { id: "team", name: "Team", price: 49, per: "month", seats: "up to 5 sites, 10 users",
       pitch: "For a single operator running their own compliance in-house.",
