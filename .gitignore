@@ -3,3 +3,4 @@
 # committing them would bloat every future diff for no gain.
 design/artboards/
 design/verda-platform-design.html
+__pycache__/
