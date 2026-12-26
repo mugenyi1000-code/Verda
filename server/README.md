@@ -55,7 +55,7 @@ every mail server, and must therefore be the same row here.
 npm test
 ```
 
-44 tests, no database and no docker needed: they run against `pg-mem`, an
+No database and no docker needed: they run against `pg-mem`, an
 in-process Postgres, with photographs going to an in-memory storage driver and
 email into an array. **That buys speed at the cost of fidelity** — pg-mem is an
 emulator. Anything resting on real engine behaviour (concurrency, locking,
@@ -74,8 +74,8 @@ check that no route file writes SQL against a tenant table at all — that is
 round-trip, that identical photographs are stored once, that withdrawing one of
 two rows keeps the object, and that a failed insert never leaves an object no
 row accounts for. `shares.test.js` proves a link grants one report and nothing
-beside it. `storage.test.js` checks the SigV4 signature step by step against the
-published algorithm, so a failure names the step rather than only reporting that
+beside it. `storage.test.js` checks the SigV4 signature step by step against a second
+implementation, so a failure names the step rather than only reporting that
 a bucket said no.
 
 ## Connecting the browser app
@@ -236,14 +236,40 @@ Nothing in the mailer throws into a request handler. An email that failed to
 send must not turn "we have sent you a link" into a 500, and must not reveal
 whether an address exists.
 
+## Payments
+
+`POST .../checkout` takes an item and a currency, never an amount: prices live
+in `lib/catalogue.js`, with local-currency prices set in `VERDA_PRICES`.
+
+- **flutterwave** — their hosted page, for cards and mobile money. The webhook
+  and the buyer's return are both treated as hints: v3's `verif-hash` header is
+  a shared secret, not a signature over the body. The server asks Flutterwave
+  about the transaction, and settles only if the reference, status, currency
+  and amount all match.
+- **manual** — the buyer gets a reference and your payment instructions. When
+  the money arrives, `npm run settle -- <reference> --received "<bank ref>"`.
+  There is no web page for that: a customer's admin must not be able to confirm
+  their own payment.
+
+Settling is one conditional update, and the credits or the month are granted in
+the same transaction, so repeated webhooks grant once. `npm run settle --
+--pending` lists what is waiting.
+
+**Turning payments on also turns plan limits on.** Existing rows are never
+removed, but an organisation over its limit cannot add sites or members. When a
+plan lapses the organisation drops to Starter and keeps everything it recorded.
+
 ## What is deliberately not here yet
 
 Honest list, because a half-built thing described as finished is worse than an
 unbuilt one.
 
-- **Payments.** No Stripe, no Flutterwave, no mobile money. The credit ledger is
-  in place and correct, but nothing tops it up except signup. Billing needs real
-  keys, a webhook endpoint and a tax decision, and it is its own piece of work.
+- **Automatic renewal, refunds and tax invoices.** A plan is a month bought in
+  advance and it runs out; nobody is charged again without approving it. Refunds
+  are made in the Flutterwave dashboard and the credits adjusted by hand. The
+  receipt the app produces is not a tax invoice (EFRIS, eTIMS and the like).
+- **A live Flutterwave transaction.** The driver is tested against a stand-in
+  for their API. Run one test-mode purchase before taking real money.
 - **Invitations.** `POST /members` still requires the person to have signed up
   already. The mailer exists now, so this is a short piece of work rather than a
   structural one.
@@ -254,9 +280,10 @@ unbuilt one.
   in-memory — behind more than one instance each counts its own share.
 - **Refresh-token rotation.** Sessions are opaque and revocable, which is the
   important half; rotation is the other half.
-- **A live S3 round trip.** The signature is checked step by step against the
-  published algorithm, so the signing is provably right, but no test here talks
-  to a real bucket. The local driver is exercised end to end.
+- **A live S3 round trip.** The signing test compares the driver with a second
+  implementation of SigV4 written in the test, not with AWS's own test vectors,
+  so a shared misreading would pass. Upload one photograph to the real bucket
+  before relying on it. The local driver is exercised end to end.
 - **A real integration test against Postgres in CI.** See the note under Tests.
 
 ## Deploying

@@ -50,6 +50,12 @@ export async function freshApp() {
     implementation: (s, n) => (s == null ? null : String(s).slice(0, n))
   });
 
+  // to_char, for the one format the sync cursor uses.
+  mem.public.registerFunction({
+    name: "to_char", args: [DataType.timestamptz, DataType.text], returns: DataType.text,
+    implementation: (d) => new Date(d).toISOString()
+  });
+
   /* Every migration, in order — the same files the deploy host runs. A test
      suite that loads only the first one stops testing the schema the moment a
      second migration exists. */

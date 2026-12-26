@@ -1,7 +1,7 @@
 import { newId } from "../lib/ids.js";
 import { requireUser, requireOrg, requireRole } from "../lib/auth.js";
 import { query, one, tx } from "../db.js";
-import { audit, creditBalance, addCreditsIn } from "../lib/repo.js";
+import { audit, creditBalance, addCreditsIn, assertRoomFor } from "../lib/repo.js";
 import { config } from "../config.js";
 
 export default async function orgRoutes(app) {
@@ -45,6 +45,7 @@ export default async function orgRoutes(app) {
     if (!user) return reply.code(404).send({ error: "no account with that email — they need to sign up first" });
     const existing = await one("select id from memberships where org_id = $1 and user_id = $2", [req.orgId, user.id]);
     if (existing) return reply.code(409).send({ error: "they are already a member" });
+    await assertRoomFor(req.orgId, "user");
     await query(`insert into memberships (id, org_id, user_id, role) values ($1,$2,$3,$4)`,
       [newId("mem"), req.orgId, user.id, role]);
     await audit({ orgId: req.orgId, userId: req.user.id, action: "org.member_add",

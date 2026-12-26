@@ -46,6 +46,16 @@ export const config = {
   mailApiKey: process.env.MAIL_API_KEY || "",
   mailFrom: process.env.MAIL_FROM || "Verda <no-reply@localhost>",
 
+  /* Payments. See lib/payments.js. With neither configured nothing is for
+     sale, and plan limits are not enforced: a limit nobody can pay to lift is
+     just a broken product. */
+  flutterwave: {
+    secretKey: process.env.FLW_SECRET_KEY || "",
+    secretHash: process.env.FLW_SECRET_HASH || ""
+  },
+  manualPaymentInstructions: process.env.MANUAL_PAYMENT_INSTRUCTIONS || "",
+  get billingOn() { return !!(this.flutterwave.secretKey || this.manualPaymentInstructions); },
+
   // How long a password-reset link stays usable.
   resetTtlHours: 2,
   // How long a report share link stays usable unless the issuer shortens it.
@@ -75,6 +85,12 @@ export function assertProductionConfig() {
     }
   } else if (config.storageDriver !== "local") {
     throw new Error(`STORAGE_DRIVER must be "local" or "s3", not "${config.storageDriver}"`);
+  }
+  if (config.flutterwave.secretKey && config.flutterwave.secretHash.length < 16) {
+    throw new Error("FLW_SECRET_KEY needs FLW_SECRET_HASH, at least 16 characters, matching the Flutterwave dashboard");
+  }
+  if (config.env === "production" && config.flutterwave.secretKey.includes("TEST")) {
+    throw new Error("FLW_SECRET_KEY is a test key — in production, test cards would buy real credits");
   }
   if (config.mailDriver !== "log" && !config.mailApiKey) {
     throw new Error(`MAIL_DRIVER=${config.mailDriver} needs MAIL_API_KEY`);

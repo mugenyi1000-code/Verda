@@ -87,7 +87,7 @@ test("roles gate writes", async (t) => {
    against a tenant table at all. Tenancy is lib/repo.js's job, and a route that
    starts hand-rolling queries is how the WHERE clause eventually goes missing. */
 test("no route file writes SQL against a tenant table", async () => {
-  const TENANT_TABLES = ["sites", "records", "reports", "attachments", "monitors", "credit_ledger"];
+  const TENANT_TABLES = ["sites", "records", "reports", "attachments", "monitors", "credit_ledger", "payments", "subscriptions"];
   const files = (await readdir(ROUTES)).filter(f => f.endsWith(".js"));
   const offences = [];
   for (const file of files) {

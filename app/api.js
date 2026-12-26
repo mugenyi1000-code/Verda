@@ -143,6 +143,14 @@
       pull: (orgId, since) => call("GET", `/api/orgs/${orgId}/sync${qs({ since })}`)
     },
 
+    billing: {
+      get: (orgId, currency) => call("GET", `/api/orgs/${orgId}/billing${qs({ currency })}`),
+      checkout: (orgId, d) => call("POST", `/api/orgs/${orgId}/checkout`, d),
+      confirm: (orgId, reference, transactionId) =>
+        call("POST", `/api/orgs/${orgId}/payments/${encodeURIComponent(reference)}/confirm`, { transactionId }),
+      spend: (orgId, key, action) => call("POST", `/api/orgs/${orgId}/credits/spend`, { key, action })
+    },
+
     /* Capability links for regulators and lenders, who have no account and
        should not need one to read a report that was submitted to them. */
     shares: {

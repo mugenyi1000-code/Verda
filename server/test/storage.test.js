@@ -2,9 +2,9 @@
  *
  * The local driver is exercised end-to-end by the attachment tests. What
  * cannot be exercised here is the S3 driver: there is no bucket to talk to.
- * What CAN be proven without one is the signature, because AWS publishes the
- * algorithm step by step — so each step is checked separately, and a failure
- * says which one is wrong rather than only that the request was rejected.
+ * The signature is compared, step by step, with a second implementation
+ * written here from the published algorithm. That catches drift; it is not
+ * AWS's own test vector, so it cannot catch a misreading both share.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

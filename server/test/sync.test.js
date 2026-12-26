@@ -90,3 +90,23 @@ test("sync is scoped and gated like everything else", async (t) => {
   // ignoring it would send the whole history and look like a sync loop.
   assert.equal((await alice("GET", `/api/orgs/${a.orgId}/sync?since=yesterday`)).status, 400);
 });
+
+test("a full page of one list does not skip past the rest of it", async (t) => {
+  const { app, pool } = await freshApp();
+  t.after(() => app.close());
+  const call = clientFor(app);
+  const me = await signUp(call, { email: "p@example.com", orgName: "P" });
+  // Days apart, so the order cannot come from the weekday's name.
+  for (let i = 0; i < 5; i++) {
+    const r = await call("POST", `/api/orgs/${me.orgId}/records`, { kind: "incident", title: `r${i}` });
+    await pool.query(`update records set updated_at = '2026-03-0${i + 1}T10:00:00Z' where id = '${r.body.id}'`);
+  }
+  await call("POST", `/api/orgs/${me.orgId}/sites`, { name: "newest", country: "ug" });
+  const seen = new Set(); let since = "";
+  for (let i = 0; i < 10; i++) {
+    const { body } = await call("GET", `/api/orgs/${me.orgId}/sync?limit=2${since && "&since=" + encodeURIComponent(since)}`);
+    body.records.forEach(r => seen.add(r.title)); since = body.cursor;
+    if (!body.more) break;
+  }
+  assert.equal(seen.size, 5);
+});

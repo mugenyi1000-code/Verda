@@ -9,7 +9,9 @@
  *
  * Every function here takes orgId FIRST and every statement filters on it.
  */
-import { query, one } from "../db.js";
+import { query, one, tx } from "../db.js";
+import { config } from "../config.js";
+import { findPlan, creditsFor, PLANS } from "./catalogue.js";
 import { newId } from "./ids.js";
 
 /* Every tenant table, and whether it carries deleted_at.
@@ -27,7 +29,9 @@ const TENANT_TABLES = {
   attachments: { softDelete: true, touch: false },
   monitors: { softDelete: true, touch: false },
   reports: { softDelete: false, touch: true },
-  credit_ledger: { softDelete: false, touch: false }
+  credit_ledger: { softDelete: false, touch: false },
+  payments: { softDelete: false, touch: true },
+  subscriptions: { softDelete: false, touch: true }
 };
 
 function assertTenantTable(table) {
@@ -236,17 +240,32 @@ export async function changesSince(orgId, since, limit = 500) {
   const params = [orgId];
   let clause = "";
   if (since) { params.push(since); clause = ` and updated_at > $2`; }
+  const tail = `where org_id = $1${clause} order by updated_at asc limit ${Number(limit)}`;
+  const stamp = `to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.USTZH:TZM')`;
   const [sites, records, reports] = await Promise.all([
-    query(`select * from sites where org_id = $1${clause} order by updated_at asc limit ${Number(limit)}`, params),
-    query(`select * from records where org_id = $1${clause} order by updated_at asc limit ${Number(limit)}`, params),
-    query(`select id, site_id, standard, period, revision, status, submitted_at, created_at, updated_at
-           from reports where org_id = $1${clause} order by updated_at asc limit ${Number(limit)}`, params)
+    query(`select *, ${stamp} as cursor_at from sites ${tail}`, params),
+    query(`select *, ${stamp} as cursor_at from records ${tail}`, params),
+    query(`select id, site_id, standard, period, revision, status, submitted_at, created_at, updated_at,
+             ${stamp} as cursor_at from reports ${tail}`, params)
   ]);
-  // The cursor is the newest updated_at actually returned, so a row written
-  // mid-page is picked up next time rather than skipped.
-  const newest = [...sites, ...records, ...reports]
-    .map(r => r.updated_at).filter(Boolean).sort().pop();
-  return { sites, records, reports, cursor: newest ? new Date(newest).toISOString() : since || null };
+  /* One cursor covers three lists, so it may only move as far as every list
+     has been read. A list that filled its page stops the cursor at its own last
+     row; taking the newest of all three would skip whatever that list had not
+     sent yet, and those rows would never reach the device. */
+  const lists = [sites, records, reports];
+  const lastOf = (rows) => cursorOf(rows[rows.length - 1]);
+  const byTime = (a, b) => (a.ms - b.ms) || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0);
+  const full = lists.filter(l => l.length >= limit).map(lastOf).sort(byTime);
+  const all = lists.filter(l => l.length).map(lastOf).sort(byTime);
+  const at = full.length ? full[0] : all[all.length - 1];
+  return { sites, records, reports, cursor: at ? at.text : since || null };
+}
+
+/* Postgres keeps microseconds and a JS Date does not. A cursor rounded down to
+   the millisecond is older than the row it came from, so that row would come
+   down again on every poll. Hence the text form. */
+function cursorOf(row) {
+  return { text: row.cursor_at, ms: Date.parse(row.cursor_at) };
 }
 
 /* ---- report shares ----
@@ -322,6 +341,118 @@ export async function photoForReport(reportId, attachmentId) {
     [attachmentId, reportId]);
 }
 
+/* ---- payments ---- */
+
+export async function createPayment(orgId, userId, { provider, reference, sku, amountMinor, currency }) {
+  assertOrg(orgId);
+  return one(
+    `insert into payments (id, org_id, user_id, provider, reference, sku, amount_minor, currency)
+     values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
+    [newId("pay"), orgId, userId, provider, reference, sku, amountMinor, currency]);
+}
+
+/* A webhook carries no session, only our own reference, so like shareByTokenHash
+   this one lookup takes no orgId and returns the org the row belongs to. */
+export async function paymentByReference(reference) {
+  return one(`select * from payments where reference = $1`, [String(reference || "")]);
+}
+
+/* A failed attempt is not the end: the buyer can retry on the same checkout
+   page, under the same reference. So 'failed' can still become 'succeeded';
+   'succeeded' never becomes anything else. */
+export async function failPayment(id, note) {
+  await query(`update payments set status = 'failed', note = $2, updated_at = now()
+               where id = $1 and status = 'pending'`, [id, String(note || "").slice(0, 300)]);
+}
+
+const rankOf = (sku) => PLANS.findIndex(p => p.sku === sku);
+
+/* Settle once. The conditional update is the lock: a second delivery waits on
+   the row, then matches nothing. What was bought is granted in the same
+   transaction, so there is no state where money is taken and nothing given. */
+export async function settlePayment(id, providerRef) {
+  return tx(async (t) => {
+    const p = await t.one(
+      `update payments set status = 'succeeded', provider_ref = $2, note = null,
+         settled_at = now(), updated_at = now()
+       where id = $1 and status <> 'succeeded' returning *`, [id, String(providerRef)]);
+    if (!p) return { settled: false };
+
+    const credits = creditsFor(p.sku);
+    if (credits) {
+      await t.query(
+        `insert into credit_ledger (id, org_id, user_id, delta, reason, payment_id) values ($1,$2,$3,$4,$5,$6)`,
+        [newId("cl"), p.org_id, p.user_id, credits, `purchase ${p.reference}`, p.id]);
+      await t.query(`update payments set credits_granted = $2 where id = $1`, [p.id, credits]);
+      return { settled: true, payment: { ...p, credits_granted: credits } };
+    }
+
+    const plan = findPlan(p.sku);
+    if (!plan) throw new Error(`payment ${p.reference} is for an unknown item: ${p.sku}`);
+    // Locking the org row makes two purchases for one org take turns, so the
+    // second month is added after the first instead of overwriting it.
+    await t.query(`select id from orgs where id = $1 for update`, [p.org_id]);
+    const cur = await t.one(`select * from subscriptions where org_id = $1`, [p.org_id]);
+    const live = cur && new Date(cur.current_period_end) > new Date();
+    if (live && rankOf(cur.plan) > rankOf(p.sku)) {
+      // An old checkout page, paid after a bigger plan was bought. Never
+      // downgrade someone for paying: keep the bigger plan and tell a human.
+      const note = `paid for ${p.sku} while on ${cur.plan} — plan left alone, refund or credit by hand`;
+      await t.query(`update payments set note = $2 where id = $1`, [p.id, note]);
+      return { settled: true, payment: { ...p, note } };
+    }
+    const from = live && cur.plan === p.sku ? new Date(cur.current_period_end) : new Date();
+    const end = addMonth(from);
+    await t.query(
+      cur ? `update subscriptions set plan = $2, site_limit = $3, user_limit = $4,
+               current_period_end = $5, updated_at = now() where org_id = $1`
+          : `insert into subscriptions (org_id, plan, site_limit, user_limit, current_period_end)
+             values ($1,$2,$3,$4,$5)`,
+      [p.org_id, plan.sku, plan.siteLimit, plan.userLimit, end]);
+    return { settled: true, payment: p };
+  });
+}
+
+/* 31 January plus a month is 28 February, not 3 March. */
+export function addMonth(date) {
+  const d = new Date(date), day = d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d;
+}
+
+/* What the organisation may do right now. An expired plan is Starter: nothing
+   is deleted or hidden, it only stops growing. */
+export async function entitlement(orgId) {
+  assertOrg(orgId);
+  const row = await one(`select * from subscriptions where org_id = $1`, [orgId]);
+  const live = !!row && new Date(row.current_period_end) > new Date();
+  const free = findPlan("free");
+  return {
+    plan: live ? row.plan : "free",
+    siteLimit: live ? row.site_limit : free.siteLimit,
+    userLimit: live ? row.user_limit : free.userLimit,
+    periodEnd: row ? row.current_period_end : null,
+    lapsedPlan: row && !live ? row.plan : null
+  };
+}
+
+export async function assertRoomFor(orgId, what) {
+  if (!config.billingOn) return;
+  const ent = await entitlement(orgId);
+  const limit = what === "site" ? ent.siteLimit : ent.userLimit;
+  if (limit === null) return;
+  const row = what === "site"
+    ? await one(`select count(*)::int as n from sites where org_id = $1 and deleted_at is null`, [orgId])
+    : await one(`select count(*)::int as n from memberships where org_id = $1`, [orgId]);
+  if (Number(row.n) >= limit) {
+    throw Object.assign(new Error(
+      `the ${findPlan(ent.plan).name} plan covers ${limit} ${what}${limit === 1 ? "" : "s"} — upgrade under Plans & Pricing to add more`),
+      { statusCode: 402 });
+  }
+}
+
 /* ---- credits ---- */
 
 export async function creditBalance(orgId) {
@@ -342,6 +473,17 @@ export async function addCredits(orgId, userId, delta, reason) {
 export async function addCreditsIn(t, orgId, userId, delta, reason) {
   assertOrg(orgId);
   return t.one(CREDIT_SQL, [newId("cl"), orgId, userId || null, delta, reason]);
+}
+
+/* A spend the browser already made, possibly offline. The key makes a resend
+   harmless. The balance may go below zero here: the work was done, and hiding
+   that would only make the ledger wrong. */
+export async function recordSpend(orgId, userId, key, cost, reason) {
+  assertOrg(orgId);
+  await query(
+    `insert into credit_ledger (id, org_id, user_id, delta, reason) values ($1,$2,$3,$4,$5)
+     on conflict (id) do nothing`, [`cl_${orgId}_${key}`, orgId, userId, -cost, reason]);
+  return creditBalance(orgId);
 }
 
 const CREDIT_SQL =

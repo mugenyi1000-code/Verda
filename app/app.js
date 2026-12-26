@@ -117,7 +117,7 @@
         if (org) {
           state.org.name = org.name || state.org.name;
           state.org.role = org.role || state.org.role;
-          if (typeof org.credits === "number") state.credits[user.email] = org.credits;
+          if (typeof org.credits === "number") state.credits[user.email] = org.credits - unsentSpends();
         }
       } catch (err) { /* the balance stays as it was */ }
     }
@@ -169,6 +169,10 @@
   async function pushRecord(listName, item) {
     const def = RECORD_KINDS[listName];
     if (!syncable() || !def || item.serverId) return false;
+    // A record whose site is still waiting (offline, or over the plan's limit)
+    // waits with it. Sent alone it would be filed against no site, for good.
+    const local = state.clients.find(c => c.name === item.client);
+    if (local && !local.serverId) throw new Error(`"${item.client}" is not on the server yet`);
     const rec = await api().records.create(state.org.id, {
       kind: def.kind,
       siteId: siteIdFor(item.client) || null,
@@ -204,7 +208,7 @@
   async function syncPending() {
     if (!syncable()) return { pushed: 0, failed: 0, total: 0 };
     const rows = pendingRows().sort((a, b) => (a[0] === "clients" ? -1 : 0) - (b[0] === "clients" ? -1 : 0));
-    let pushed = 0, failed = 0;
+    let pushed = 0, failed = 0, reason = "";
     for (const [listName, item] of rows) {
       try {
         if (listName === "clients") await pushClient(item); else await pushRecord(listName, item);
@@ -212,11 +216,12 @@
       } catch (err) {
         item.pendingSync = true;
         failed++;
-        if (unreachable(err)) break;   // nothing is answering; stop hammering it
+        if (err.status === 402) reason = err.message;   // the plan is full: say so
+        if (err.status === 0) break;   // nothing is answering; stop hammering it
       }
     }
     save();
-    return { pushed, failed, total: rows.length };
+    return { pushed, failed, reason, total: rows.length };
   }
 
   // A server copy has to be removed too, or the register the office reads
@@ -322,6 +327,7 @@
      server before this device asks what it missed, or the pull's cursor moves
      past it and the push looks like it never happened. */
   async function syncBoth() {
+    await flushSpends();
     const up = await syncPending();
     let down = { pulled: 0 };
     try { down = await pullServer(); } catch (err) { if (!unreachable(err)) throw err; }
@@ -372,7 +378,8 @@
      the one thing in here that must outlive any single device. The report goes
      first so its photographs have something to hang off. */
   async function pushReport(rec) {
-    if (!syncable() || rec.serverId) return null;
+    if (!syncable()) return null;
+    if (rec.serverId) return sendReportPhotos(rec, { id: rec.serverId, revision: rec.serverRevision || 1, period: rec.serverPeriod });
     const siteId = siteIdFor(rec.clientName);
     if (!siteId) throw Object.assign(new Error("this client is not on the server yet"), { needsSite: true });
     /* The server's period is a month. A report labelled "Q1 2026" or "Current
@@ -393,6 +400,7 @@
     });
     rec.serverId = server.id;
     rec.serverPeriod = period;
+    rec.serverRevision = server.revision;
     save();
 
     /* And submitted. In this app generating a report IS the act of finishing
@@ -411,14 +419,22 @@
       save();
     }
 
-    // Then the photographs, each tied to the report and its site.
-    let uploaded = 0, failed = 0;
-    for (const [, seg] of Object.entries((rec.full && rec.full.segmentData) || {})) {
-      const res = await uploadPhotos(seg.photos, { reportId: server.id, siteId });
-      uploaded += res.uploaded; failed += res.failed;
-    }
-    return { id: server.id, revision: server.revision, period, uploaded, failed };
+    return sendReportPhotos(rec, { id: server.id, revision: server.revision, period });
   }
+
+  // Safe to run again: a photograph that already went up is skipped.
+  async function sendReportPhotos(rec, info) {
+    let uploaded = 0, failed = 0;
+    for (const seg of Object.values((rec.full && rec.full.segmentData) || {})) {
+      const photos = seg.photos || [];
+      const before = photos.filter(p => !p.serverId).length;
+      uploaded += (await uploadPhotos(photos, { reportId: info.id, siteId: siteIdFor(rec.clientName) })).uploaded;
+      failed += Math.min(before, photos.filter(p => !p.serverId).length);
+    }
+    return { ...info, uploaded, failed };
+  }
+  const photosWaiting = (rec) => Object.values((rec.full && rec.full.segmentData) || {})
+    .some(seg => (seg.photos || []).some(p => !p.serverId));
 
   // A server session outlives the tab, so on load ask whether one is still
   // valid rather than trusting the local record of who is signed in.
@@ -429,6 +445,7 @@
       if (me && me.user) {
         await adoptServerSession(me);
         renderTopbar(); route();
+        finishCheckout();
         /* Both ways. A device that only ever pushes shows an empty register
            to anyone who signs in on a second one. */
         syncBoth().then(r => { if (r.pulled) route(); })
@@ -472,6 +489,7 @@
       country: "ug",            // active jurisdiction — drives permits and the regulatory register
       user: null,
       org: null,                // the organisation a server session belongs to
+      pendingSpends: [],        // credit spends the server has not heard about yet
       syncCursor: null,         // how far down from the server this device has read
       users: [],
       clients: JSON.parse(JSON.stringify(VERDA_SEED.clients)),
@@ -513,7 +531,7 @@
   // Saved states from before these registers existed must not crash on load.
   if (!state.ui || typeof state.ui !== "object") state.ui = {};
   if (!state.docs || typeof state.docs !== "object") state.docs = {};
-  ["subcontractors", "workforce", "equipment", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
+  ["subcontractors", "workforce", "equipment", "pendingSpends", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
 
   function load() {
     try {
@@ -739,8 +757,31 @@
     if (bal < amount) { alert(`Not enough credits. This action costs ${amount}, you have ${bal}. Visit Credits & Billing to top up.`); return false; }
     state.credits[state.user.email] = bal - amount;
     state.creditLedger.push({ id: uid("txn"), user: state.user.email, amount: -amount, reason, date: new Date().toISOString() });
+    if (state.user.server && state.org) {
+      const action = Object.keys(VERDA_SEED.creditCosts).find(k => VERDA_SEED.creditCosts[k] === amount);
+      state.pendingSpends.push({ key: crypto.randomUUID ? crypto.randomUUID() : uid("spend") + Date.now(), org: state.org.id, action, amount });
+    }
     save();
+    flushSpends();
     return true;
+  }
+
+  /* Credits are bought with money now, so a spend has to reach the server's
+     ledger too — otherwise the next sign-in hands them all back. Each carries a
+     key, so sending one twice charges once. */
+  const spendsHere = () => state.pendingSpends.filter(p => state.org && p.org === state.org.id);
+  const unsentSpends = () => spendsHere().reduce((n, p) => n + p.amount, 0);
+  let flushing = null;
+  function flushSpends() {
+    if (!syncable()) return Promise.resolve();
+    if (!flushing) flushing = (async () => {
+      for (const p of spendsHere()) {
+        try { await api().billing.spend(p.org, p.key, p.action); } catch { break; }   // kept, and retried on the next sync
+        state.pendingSpends = state.pendingSpends.filter(x => x.key !== p.key);
+        save();
+      }
+    })().finally(() => { flushing = null; });
+    return flushing;
   }
   function addCredits(amount, reason) {
     if (!state.user) return;
@@ -1407,6 +1448,127 @@
   }
 
   /* ============================ AUTH (demo) ============================ */
+  /* ------------------------------- BUYING ---------------------------------
+     Prices, limits and history all come from the server. This only shows them. */
+  async function refreshCredits() {
+    const org = await api().orgs.get(state.org.id);
+    state.credits[state.user.email] = org.credits - unsentSpends();
+    save(); updateCreditsChip();
+  }
+
+  // Back from the checkout page. The address bar proves nothing, so the server
+  // checks the transaction with the provider before anyone is told "paid".
+  async function finishCheckout() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("payment") || !syncable()) return;
+    const ref = q.get("tx_ref"), tx = q.get("transaction_id");
+    history.replaceState(null, "", location.pathname + "#/credits");
+    route();
+    if (!ref || !tx) { alert("The payment was not completed. Nothing has been bought."); return; }
+    try {
+      const res = await api().billing.confirm(state.org.id, ref, tx);
+      await refreshCredits();
+      route();
+      alert(res.status === "succeeded" ? "Payment received. Thank you — it is on your account now."
+        : res.status === "failed" ? "The payment did not go through, so nothing has been bought. If money left your account, quote " + ref + " to EEIS."
+        : "The payment is still being confirmed. It will appear on this page when it is.");
+    } catch (err) { alert(`${err.message}\n\nYour reference is ${ref}.`); }
+  }
+
+  const canBuy = () => !!state.org && ["owner", "admin"].includes(state.org.role);
+
+  async function renderBilling(box, { plans, history: showHistory }) {
+    box.innerHTML = `<div class="card"><p class="muted">Loading prices…</p></div>`;
+    let b;
+    try { b = await api().billing.get(state.org.id, state.ui.currency || "USD"); }
+    catch (err) { box.innerHTML = `<div class="card"><p>Prices could not be loaded: ${esc(err.message)}.</p></div>`; return; }
+    if (!box.isConnected) return;
+    const buyBtn = (i) => i.buyable && b.methods.length && canBuy()
+      ? `<button class="btn btn-primary" data-sku="${esc(i.sku)}">Buy</button>`
+      : i.unpriced === "quote" ? `<p class="muted small">Priced per deployment — contact EEIS.</p>`
+      : i.unpriced ? `<p class="muted small">No ${esc(b.currency || b.catalogue.currency)} price set. Choose another currency.</p>` : "";
+    const sub = b.subscription, planName = (id) => (b.catalogue.plans.find(p => p.sku === id) || {}).name || id;
+    const people = (n, w) => n === null ? `unlimited ${w}s` : `${n} ${w}${n === 1 ? "" : "s"}`;
+    box.innerHTML = `
+      <div class="card">
+        <h3>Your plan: ${esc(planName(sub.plan))}</h3>
+        <p class="muted">${sub.lapsedPlan ? `Your ${esc(planName(sub.lapsedPlan))} plan ended on ${esc(sub.periodEnd.slice(0, 10))}. Everything you recorded is still here. ` : ""}${
+          sub.plan !== "free" ? `Paid until ${esc(sub.periodEnd.slice(0, 10))}. ` : ""}${
+          b.enforced ? `Covers ${people(sub.siteLimit, "site")} and ${people(sub.userLimit, "user")}.` : ""}</p>
+        ${!b.methods.length ? `<p>Online payment is not switched on for this server. Contact EEIS to buy.</p>`
+          : !canBuy() ? `<p>Only an owner or admin of ${esc(state.org.name || "this organisation")} can buy.</p>` : ""}
+        ${b.currencies.length > 1 ? `<label>Currency <select data-currency>${b.currencies.map(c =>
+          `<option${c === b.catalogue.currency ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>` : ""}
+      </div>
+      ${plans ? `<div class="plan-grid">${b.catalogue.plans.map(p => {
+        const seed = VERDA_SEED.platformPlans.find(x => x.id === p.sku) || { features: [] };
+        return `<div class="plan-card ${p.sku === "team" ? "plan-featured" : ""}"><h3>${esc(p.name)}</h3>
+          <div class="plan-price" style="font-size:1.35rem;white-space:nowrap">${p.sku === "free" ? "Free" : p.priceText ? esc(p.priceText) : "—"}${p.buyable ? `<span class="plan-per">/month</span>` : ""}</div>
+          <p class="muted small plan-seats">${people(p.siteLimit, "site")}, ${people(p.userLimit, "user")}</p>
+          <p class="plan-pitch">${esc(p.blurb)}</p>
+          <ul class="checklist plan-features">${seed.features.map(f => `<li>${esc(f)}</li>`).join("")}</ul>
+          ${p.sku === "free" ? "" : buyBtn(p)}</div>`; }).join("")}</div>
+        <p class="muted small">A plan is one month, paid in advance. It does not renew by itself. Buying the same plan again adds a month; moving to a bigger plan starts a new month today.</p>` : ""}
+      <div class="grid grid-3">${b.catalogue.creditPacks.map(p => `<div class="card"><h3>${esc(p.name)}</h3>
+        <div class="stat">${p.credits}</div><p class="muted small">credits${p.priceText ? ` — ${esc(p.priceText)}` : ""}</p>${buyBtn(p)}</div>`).join("")}</div>
+      ${showHistory ? `<div class="card"><h3>Payments</h3>${b.payments.length ? `<table class="table"><thead><tr>
+        <th>Date</th><th>Item</th><th>Amount</th><th>Status</th><th>Reference</th><th></th></tr></thead><tbody>${b.payments.map((p, i) => `<tr>
+          <td>${esc(p.createdAt.slice(0, 10))}</td><td>${esc(p.item)}</td><td>${esc(p.amount)}</td>
+          <td>${p.status === "succeeded" ? statusBadge("Paid", "good") : p.status === "failed" ? statusBadge("Not completed", "critical")
+            : statusBadge(p.method === "manual" ? "Waiting for your transfer" : "Not confirmed", "warning")}${p.note ? `<div class="small muted">${esc(p.note)}</div>` : ""}</td>
+          <td><code>${esc(p.reference)}</code></td>
+          <td>${p.status === "succeeded" ? `<button class="btn btn-ghost btn-sm" data-receipt="${i}">Receipt</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+        : `<p class="muted">Nothing bought yet.</p>`}</div>` : ""}`;
+
+    const cur = box.querySelector("[data-currency]");
+    if (cur) cur.addEventListener("change", () => { state.ui.currency = cur.value; save(); renderBilling(box, { plans, history: showHistory }); });
+    const items = [...b.catalogue.plans, ...b.catalogue.creditPacks];
+    box.querySelectorAll("[data-sku]").forEach(btn => btn.addEventListener("click", () =>
+      openCheckout(items.find(i => i.sku === btn.dataset.sku), b, () => renderBilling(box, { plans, history: showHistory }))));
+    box.querySelectorAll("[data-receipt]").forEach(btn => btn.addEventListener("click", () => {
+      const p = b.payments[Number(btn.dataset.receipt)];
+      downloadHtml(`Verda-receipt-${p.reference}.html`, `<h1>Payment receipt</h1><table>${[
+        ["Reference", p.reference], ["Paid by", state.org.name], ["Item", p.item], ["Amount", p.amount],
+        ["Paid on", String(p.settledAt).slice(0, 10)], ["Method", p.method === "manual" ? "Direct transfer" : "Flutterwave"]
+      ].map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v || "")}</td></tr>`).join("")}</table>
+        <p>Issued by EEIS for Verda. This is a receipt, not a tax invoice.</p>`);
+    }));
+  }
+
+  function openCheckout(item, b, done) {
+    const LABEL = { flutterwave: "Pay online — card or mobile money", manual: "Bank transfer or mobile money to EEIS" };
+    const upgrading = b.subscription.plan !== "free" && !item.credits && item.sku !== b.subscription.plan;
+    const overlay = h(`<div class="modal-overlay"><div class="modal">
+      <h2>${esc(item.name)}${item.credits ? ` — ${item.credits} credits` : " — one month"}</h2>
+      <p class="stat">${esc(item.priceText)}</p>
+      ${upgrading ? `<p>This replaces your current plan today. The days left on it are not refunded.</p>` : ""}
+      <div class="modal-actions">${b.methods.map(m => `<button class="btn btn-primary" data-method="${esc(m)}">${esc(LABEL[m] || m)}</button>`).join("")}
+        <button class="btn btn-ghost" data-close>Cancel</button></div>
+      <p class="small" data-msg></p></div></div>`);
+    document.body.appendChild(overlay);
+    const close = () => { overlay.remove(); done(); };
+    overlay.querySelector("[data-close]").addEventListener("click", close);
+    const buttons = [...overlay.querySelectorAll("[data-method]")];
+    buttons.forEach(btn => btn.addEventListener("click", async () => {
+      buttons.forEach(x => { x.disabled = true; });
+      const msg = overlay.querySelector("[data-msg]");
+      msg.textContent = "Working…";
+      try {
+        const res = await api().billing.checkout(state.org.id, { sku: item.sku, currency: item.currency, method: btn.dataset.method });
+        if (res.url) { location.href = res.url; return; }
+        overlay.querySelector(".modal").innerHTML = `<h2>Send ${esc(res.payment.amount)}</h2>
+          <p style="white-space:pre-line">${esc(res.instructions)}</p>
+          <p>Use this as the payment reference: <strong><code>${esc(res.payment.reference)}</code></strong></p>
+          <p class="muted small">It is added to your account when EEIS sees the money arrive. The reference stays on Credits &amp; Billing.</p>
+          <div class="modal-actions"><button class="btn btn-primary" data-close>Done</button></div>`;
+        overlay.querySelector("[data-close]").addEventListener("click", close);
+      } catch (err) {
+        msg.textContent = err.message;
+        buttons.forEach(x => { x.disabled = false; });
+      }
+    }));
+  }
+
   /* ------------------------- SHARING WITH A REGULATOR ---------------------
      The people who most need to read a compliance report are the least likely
      to create an account to do it: a district environment officer, a lender's
@@ -2308,7 +2470,8 @@
           <button class="btn btn-ghost btn-sm" data-dlhtml="${esc(r.id)}">Full report</button>
           ${syncable()
             ? (r.serverId
-                ? `<button class="btn btn-ghost btn-sm" data-share="${esc(r.id)}" title="Issue a read-only link for a regulator or lender">Share link</button>`
+                ? `<button class="btn btn-ghost btn-sm" data-share="${esc(r.id)}" title="Issue a read-only link for a regulator or lender">Share link</button>${photosWaiting(r) ? `
+                   <button class="btn btn-ghost btn-sm" data-keep="${esc(r.id)}">Send remaining photos</button>` : ""}`
                 : `<button class="btn btn-ghost btn-sm" data-keep="${esc(r.id)}" title="Store this report and its photographs on the server">Keep on the server</button>`)
             : ""}
           ${removeBtn(r.clientName + " " + r.period)}
@@ -2333,7 +2496,7 @@
           const photos = res.uploaded
             ? ` ${res.uploaded} photograph${res.uploaded === 1 ? "" : "s"} uploaded.`
             : "";
-          const lost = res.failed ? ` ${res.failed} photograph(s) could not be uploaded — press Keep on the server again when the connection is better.` : "";
+          const lost = res.failed ? ` ${res.failed} photograph(s) could not be uploaded — press Send remaining photos in the list when the connection is better.` : "";
           alert(`Revision ${res.revision} of the ${res.period} report is on the server.${photos}${lost}\n\nIt can now be shared with a regulator or a lender without giving them an account.`);
         } catch (err) {
           alert(err.needsSite
@@ -5005,19 +5168,19 @@
         <p class="muted">Free platform access to start (${VERDA_SEED.freeSignupCredits} credits on sign-up), then buy credits as you go. AI drafting and ESIA processing use credits.</p>
         <div class="card"><h3>Your balance</h3><div class="stat">${state.user ? creditBalance() : "—"} credits</div>
           ${!state.user ? `<p class="muted">Log in or sign up to see your balance.</p>` : ""}</div>
-        <div class="grid grid-3" id="cr-packages">
+        ${syncable() ? `<div id="cr-billing"></div>` : `<div class="grid grid-3" id="cr-packages">
           ${packages.map(p => `<div class="card"><h3>${p.label}</h3><div class="stat">${p.credits}</div>
             <button class="btn btn-primary" data-buy="${p.credits}">Simulate Purchase (Demo)</button></div>`).join("")}
-        </div>
+        </div>`}
         <div class="card"><h3>Cost per action</h3>
           <ul class="checklist">
             <li>Verda Reporting AI draft — ${VERDA_SEED.creditCosts.aiDraft} credits</li>
             <li>ESIA processing submission — ${VERDA_SEED.creditCosts.esiaSubmit} credits</li>
             <li>Auto EHS / ESIA audit AI summary — ${VERDA_SEED.creditCosts.auditAiSummary} credits</li>
           </ul>
-          <p class="muted small">Demo billing — no real payment gateway is connected. Wire up Stripe/Flutterwave/Mobile Money on the buy action for production.</p>
+          ${syncable() ? "" : `<p class="muted small">Demo billing: this copy is not signed in to a Verda server, so these buttons only change the balance in this browser and take no money.</p>`}
         </div>
-        <div class="card"><h3>Transaction history</h3><table class="table"><thead><tr><th>Date</th><th>Reason</th><th>Amount</th></tr></thead><tbody id="cr-ledger"></tbody></table></div>
+        <div class="card"><h3>Credit history on this device</h3><table class="table"><thead><tr><th>Date</th><th>Reason</th><th>Amount</th></tr></thead><tbody id="cr-ledger"></tbody></table></div>
         <div class="card" id="cr-server"><h3>Where your data lives</h3><p class="muted">Checking…</p></div>
       </section>
     `));
@@ -5073,7 +5236,7 @@
             }
             const up = r.total === 0
               ? "Nothing was waiting to go up"
-              : `${r.pushed} of ${r.total} pushed${r.failed ? `, ${r.failed} still waiting` : ""}`;
+              : `${r.pushed} of ${r.total} pushed${r.failed ? `, ${r.failed} still waiting${r.reason ? ` (${r.reason})` : ""}` : ""}`;
             const down = r.pulled ? `, ${r.pulled} row(s) came down from the server` : "";
             lastSyncNote = `${up}${down}.`;
             msg.textContent = lastSyncNote;
@@ -5098,6 +5261,10 @@
         || `<tr><td colspan="3" class="muted">No transactions yet.</td></tr>`;
     }
     refresh();
+    if (main.querySelector("#cr-billing")) {
+      renderBilling(main.querySelector("#cr-billing"), { plans: false, history: true });
+      refreshCredits().then(() => { const el = main.querySelector(".stat"); if (el) el.textContent = creditBalance() + " credits"; }).catch(() => {});
+    }
     main.querySelectorAll("[data-buy]").forEach(btn => btn.addEventListener("click", () => {
       if (!state.user) { alert("Log in first."); openAuthModal("login"); return; }
       addCredits(parseInt(btn.dataset.buy, 10), "Credit purchase (demo)");
@@ -6487,7 +6654,7 @@
     container.innerHTML = `
       <div class="card notice-card">
         <strong>This models the product business, and it cannot start today.</strong>
-        <p class="muted small">Subscriptions need a backend, real authentication, multi-tenancy and a payment gateway. Until those exist this tab is a plan, not a forecast — the services tab is the revenue that is available now.</p>
+        <p class="muted small">The server can take subscription payments, but until customers are paying this tab is a plan, not a forecast — the services tab is the revenue that is available now.</p>
       </div>
       <div class="card">
         <h3>Assumptions</h3>
@@ -6549,6 +6716,12 @@
 
   /* ============================ PLANS & PRICING ============================ */
   function renderPlans(main) {
+    if (syncable()) {
+      main.appendChild(h(`<section><h1>Plans & Pricing</h1>
+        <p class="muted">Choose a plan for your organisation, or top up credits.</p><div id="pl-billing"></div></section>`));
+      renderBilling(main.querySelector("#pl-billing"), { plans: true, history: false });
+      return;
+    }
     const plans = VERDA_SEED.platformPlans;
     const packs = VERDA_SEED.creditPacks;
     main.appendChild(h(`
@@ -6556,10 +6729,9 @@
         <h1>Plans & Pricing</h1>
         <p class="muted">How Verda is sold as a product — the packaging a prospect sees. Separate from the compliance care plans EEIS sells as a service.</p>
         <div class="card notice-card">
-          <strong>Packaging proposal, not a live billing system.</strong>
-          <p class="muted small">The server, accounts and credit ledger are built (<code>server/</code>); the payment gateway is not.
-            These prices are a starting point to test with buyers, and every button below records the enquiry and opens an
-            email rather than taking a card.</p>
+          <strong>${apiOn() ? "Sign in to buy." : "This copy takes no payments."}</strong>
+          <p class="muted small">${apiOn() ? "Buying is tied to your organisation's account." : "It is not connected to a Verda server."}
+            The buttons below record an enquiry and open an email.</p>
         </div>
         <div class="plan-grid">
           ${plans.map(p => `
@@ -6620,7 +6792,7 @@
       ].join("\n");
       alert(custom
         ? `Noted — ${plan.name} is priced per deployment. Your email client will open with the details filled in; send it and a human replies.`
-        : `Noted. Card payment is not connected on this deployment, so ${plan.name} is arranged by email. Your email client will open with the plan and your details filled in.`);
+        : `Noted. You are not signed in to a Verda server, so ${plan.name} is arranged by email. Your email client will open with the plan and your details filled in.`);
       // A mailto is the one outbound route that needs no server and no key.
       window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     }));

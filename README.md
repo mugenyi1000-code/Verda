@@ -26,7 +26,7 @@ client relationship in-house.
 - **`docs/outreach-emails/`** — two pitch templates for converting an existing ESIA/ESMP client into a compliance care plan: one for just after a certificate is issued, one framed around the next renewal. Client details are `[brackets]`, filled in per client.
 - **`tools/build-single-file.js`** — bundles `app/` into `dist/verda-demo.html`, one self-contained file. It extracts the page shell from `app/index.html` rather than keeping its own copy, and fails the build if `init()` looks up an element the shell does not contain.
 - **`tools/check-build.js`** — smoke-tests the *built* file in a headless browser: that it renders at all, every section, all six jurisdictions, and the reporting screen. Run it after every build — passing against `app/` is not evidence the bundle works.
-- **`server/`** — the backend: Node 22, Fastify, PostgreSQL, four runtime dependencies. Real accounts, organisations with roles, tenant-isolated data, an immutable report history, an audit log, evidence-photograph storage, two-way sync, password reset and read-only share links for regulators, and a server-side Claude proxy so the API key never reaches a browser. 44 tests, `npm test`. See `server/README.md`.
+- **`server/`** — the backend: Node 22, Fastify, PostgreSQL, four runtime dependencies. Real accounts, organisations with roles, tenant-isolated data, an immutable report history, an audit log, evidence-photograph storage, two-way sync, password reset and read-only share links for regulators, and a server-side Claude proxy so the API key never reaches a browser.. See `server/README.md`.
 - **The app works with or without it.** Set `window.VERDA_API` before `app.js` loads and sign-up, log-in, the client register, incidents, risks, actions, training, equipment, sub-contractors, workforce hours, AI section drafting and the screening tool all go through the server; leave it unset and everything runs in the browser exactly as before. Rows entered while the server is unreachable queue locally and push on the next sign-in, and changes made on another device — deletions included — come back down, so the register reads the same in the pit and in the office.
 - **Evidence photographs go somewhere that survives a cleared cache.** A generated report and its photographs upload with one button, as an immutable revision. Until that happens they live in this browser's storage, which is a few megabytes in total and empties the day someone clears it.
 - **A regulator or a lender can read a report without an account.** One link, one report, an expiry, revocable, every open recorded — because the alternative is an email attachment that is three revisions out of date. `server/README.md` has the table of what maps to what, and what is still browser-only.
@@ -309,9 +309,9 @@ one is available today:
    contribution is capacity, not new revenue: more clients per consultant on
    the same hours.
 2. **Platform — after a backend exists.** Verda licensed to other
-   organisations. Model it in **Revenue Planner → Platform**. Subscriptions
-   need real auth, multi-tenancy and a payment gateway first; the planner
-   is a plan, not a forecast.
+   organisations. Model it in **Revenue Planner → Platform**. The
+   server in `server/` has accounts, tenancy and payments, but no live payment
+   has been taken yet; the planner is a plan, not a forecast.
 
 ## The free screening tool
 
@@ -398,11 +398,8 @@ via a service worker for low-connectivity sites.
 
 **What's real vs. simulated, honestly:** the report/audit/ESIA drafting,
 checklists, maps (Esri tiles), Matterport embedding, offline caching, and
-all CRUD screens are fully functional. AI drafting, the skills advisor, and
-credit billing run on deterministic in-browser logic rather than a live
-Claude API or payment gateway — both need a backend to hold API keys and
-process real payments safely, which doesn't exist yet. The code is
-structured so swapping in a real Claude API call or a payment processor is
-a small, contained change (see the top of `app/ai.js`) rather than a
-rewrite. Login/sign-up is likewise a browser-only prototype, not
-production-grade auth.
+all CRUD screens are fully functional. On its own, this folder is a
+browser-only app: AI drafting and the skills advisor run on deterministic
+in-browser logic, login is a prototype, and credit purchases are simulated and
+labelled as such. Connected to the server in `server/` it has real accounts,
+sync and payments; that README says what has and has not been tested live.

@@ -15,6 +15,7 @@ export default async function dataRoutes(app) {
     const { name, country } = req.body || {};
     if (!name) return reply.code(400).send({ error: "name is required" });
     if (!country) return reply.code(400).send({ error: "country is required — the register depends on it" });
+    await repo.assertRoomFor(req.orgId, "site");
     const site = await repo.createSite(req.orgId, req.body);
     await repo.audit({ orgId: req.orgId, userId: req.user.id, action: "site.create",
       entity: "site", entityId: site.id, ip: req.ip });

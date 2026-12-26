@@ -21,7 +21,7 @@
  * never be guessed from a record id.
  */
 import { createHash, createHmac } from "node:crypto";
-import { mkdir, writeFile, readFile, unlink, stat } from "node:fs/promises";
+import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { config } from "../config.js";
 
@@ -82,9 +82,6 @@ const localDriver = {
       // A missing object is the desired end state. Anything else is real.
       if (err.code !== "ENOENT") throw err;
     }
-  },
-  async exists(key) {
-    try { await stat(localPath(key)); return true; } catch { return false; }
   },
   /* The local driver cannot hand the browser a URL to fetch directly — the
      bytes have to come back through the API, which checks the session. */
@@ -174,12 +171,6 @@ const s3Driver = {
     // 404 is the desired end state.
     if (!res.ok && res.status !== 404) throw new Error(`s3 delete failed: ${res.status}`);
   },
-  async exists(key) {
-    const payloadHash = sha256hex("");
-    const { url, headers } = signRequest({ method: "GET", key, payloadHash });
-    const res = await fetch(url, { method: "HEAD", headers });
-    return res.ok;
-  },
   signedUrl: null
 };
 
@@ -207,7 +198,6 @@ export function memoryStorage() {
       return b;
     },
     async remove(key) { files.delete(key); },
-    async exists(key) { return files.has(key); },
     signedUrl: null,
     _files: files
   };
