@@ -8,6 +8,9 @@ import orgRoutes from "./routes/orgs.js";
 import dataRoutes from "./routes/data.js";
 import screeningRoutes from "./routes/screening.js";
 import aiRoutes from "./routes/ai.js";
+import attachmentRoutes from "./routes/attachments.js";
+import syncRoutes from "./routes/sync.js";
+import shareRoutes from "./routes/shares.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -55,7 +58,12 @@ export async function buildApp({ logger = false } = {}) {
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "no-referrer");
     reply.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
-    reply.header("Cache-Control", "no-store");
+    /* no-store is right for every JSON response here — none of it is safe in a
+       shared cache. A route that has already set its own policy keeps it:
+       photographs are content-addressed and immutable, and re-downloading a
+       3 MB site photograph on every view costs a field officer real money on
+       mobile data. */
+    if (!reply.getHeader("Cache-Control")) reply.header("Cache-Control", "no-store");
     return payload;
   });
 
@@ -74,6 +82,11 @@ export async function buildApp({ logger = false } = {}) {
   await app.register(dataRoutes);
   await app.register(screeningRoutes);
   await app.register(aiRoutes);
+  /* Attachments register their own raw-body parsers, so they go in their own
+     plugin scope — the rest of the API keeps the strict JSON body. */
+  await app.register(attachmentRoutes);
+  await app.register(syncRoutes);
+  await app.register(shareRoutes);
 
   return app;
 }

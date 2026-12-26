@@ -17,13 +17,17 @@ import { newId } from "./ids.js";
    already read, so it is superseded by a new revision rather than withdrawn.
    Encoding that here means the generic helpers cannot quietly assume a column
    that is missing — or offer a delete the table does not support. */
+/* `touch` means the table carries updated_at. It matters for more than
+   tidiness: sync pages by updated_at, so a soft delete that does not bump it
+   is a deletion the other device never hears about — and a row deleted in the
+   office then comes straight back from the phone's copy. */
 const TENANT_TABLES = {
-  sites: { softDelete: true },
-  records: { softDelete: true },
-  attachments: { softDelete: true },
-  monitors: { softDelete: true },
-  reports: { softDelete: false },
-  credit_ledger: { softDelete: false }
+  sites: { softDelete: true, touch: true },
+  records: { softDelete: true, touch: true },
+  attachments: { softDelete: true, touch: false },
+  monitors: { softDelete: true, touch: false },
+  reports: { softDelete: false, touch: true },
+  credit_ledger: { softDelete: false, touch: false }
 };
 
 function assertTenantTable(table) {
@@ -57,8 +61,10 @@ export async function getForOrg(table, orgId, id) {
 export async function softDelete(table, orgId, id) {
   const spec = assertTenantTable(table); assertOrg(orgId);
   if (!spec.softDelete) throw new Error(`repo: ${table} rows are not withdrawable`);
+  const touch = spec.touch ? ", updated_at = now()" : "";
   const row = await one(
-    `update ${table} set deleted_at = now() where org_id = $1 and id = $2 and deleted_at is null returning id`,
+    `update ${table} set deleted_at = now()${touch}
+     where org_id = $1 and id = $2 and deleted_at is null returning id`,
     [orgId, id]
   );
   return !!row;
@@ -152,6 +158,168 @@ export async function submitReport(orgId, id) {
      where org_id = $1 and id = $2 and status = 'draft' returning *`,
     [orgId, id]
   );
+}
+
+/* ---- attachments ----
+   The row and the object are written together, in that order: a row with no
+   object renders as a broken photograph, which is visible and fixable; an
+   object with no row is a leak nobody ever finds. The caller writes the
+   object first and calls this second, so the failure mode is the former. */
+
+export async function createAttachment(orgId, userId, data) {
+  assertOrg(orgId);
+  // A record or report named here must belong to this organisation. Without
+  // the check, a caller could hang a photograph off another tenant's record.
+  if (data.recordId) {
+    const rec = await getForOrg("records", orgId, data.recordId);
+    if (!rec) throw Object.assign(new Error("record not found in this organisation"), { statusCode: 400 });
+  }
+  if (data.reportId) {
+    const rep = await getForOrg("reports", orgId, data.reportId);
+    if (!rep) throw Object.assign(new Error("report not found in this organisation"), { statusCode: 400 });
+  }
+  if (data.siteId) {
+    const site = await getForOrg("sites", orgId, data.siteId);
+    if (!site) throw Object.assign(new Error("site not found in this organisation"), { statusCode: 400 });
+  }
+  return one(
+    `insert into attachments
+       (id, org_id, site_id, record_id, report_id, storage_key, storage, content_type,
+        byte_size, sha256, caption, original_name, taken_at, lat, lng, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning *`,
+    [newId("att"), orgId, data.siteId || null, data.recordId || null, data.reportId || null,
+     data.storageKey, data.storage || "local", data.contentType, data.byteSize,
+     data.sha256 || null, data.caption || null, data.originalName || null,
+     data.takenAt || null, data.lat ?? null, data.lng ?? null, userId]
+  );
+}
+
+/* The same bytes, already stored for this organisation. Returned so an upload
+   can attach the existing object to a new record instead of writing a second
+   copy of a 3 MB photograph. */
+export async function attachmentByDigest(orgId, sha256) {
+  assertOrg(orgId);
+  if (!sha256) return null;
+  return one(
+    `select * from attachments where org_id = $1 and sha256 = $2 and deleted_at is null limit 1`,
+    [orgId, sha256]
+  );
+}
+
+export async function listAttachments(orgId, { recordId, reportId, siteId, limit = 200 } = {}) {
+  assertOrg(orgId);
+  const clauses = [], params = [];
+  if (recordId) { params.push(recordId); clauses.push(`record_id = $${params.length + 1}`); }
+  if (reportId) { params.push(reportId); clauses.push(`report_id = $${params.length + 1}`); }
+  if (siteId) { params.push(siteId); clauses.push(`site_id = $${params.length + 1}`); }
+  return listForOrg("attachments", orgId, { where: clauses.join(" and "), params, order: "created_at asc", limit });
+}
+
+/* True when no live row still points at these bytes, i.e. the object itself
+   can go. Called after a soft delete, so the deleted row is already excluded. */
+export async function digestUnreferenced(orgId, sha256) {
+  assertOrg(orgId);
+  if (!sha256) return false;
+  const row = await one(
+    `select 1 as x from attachments where org_id = $1 and sha256 = $2 and deleted_at is null limit 1`,
+    [orgId, sha256]);
+  return !row;
+}
+
+/* ---- sync ----
+   One round trip that answers "what has changed since I last looked". The
+   browser keeps the high-water mark and sends it back, so a monitor who has
+   been offline for a week downloads a week, not the whole history. */
+
+export async function changesSince(orgId, since, limit = 500) {
+  assertOrg(orgId);
+  const params = [orgId];
+  let clause = "";
+  if (since) { params.push(since); clause = ` and updated_at > $2`; }
+  const [sites, records, reports] = await Promise.all([
+    query(`select * from sites where org_id = $1${clause} order by updated_at asc limit ${Number(limit)}`, params),
+    query(`select * from records where org_id = $1${clause} order by updated_at asc limit ${Number(limit)}`, params),
+    query(`select id, site_id, standard, period, revision, status, submitted_at, created_at, updated_at
+           from reports where org_id = $1${clause} order by updated_at asc limit ${Number(limit)}`, params)
+  ]);
+  // The cursor is the newest updated_at actually returned, so a row written
+  // mid-page is picked up next time rather than skipped.
+  const newest = [...sites, ...records, ...reports]
+    .map(r => r.updated_at).filter(Boolean).sort().pop();
+  return { sites, records, reports, cursor: newest ? new Date(newest).toISOString() : since || null };
+}
+
+/* ---- report shares ----
+   `report_shares` is not in TENANT_TABLES because it is not rendered as
+   tenant data — it is a grant. It still carries org_id and every statement
+   here filters on it, for the same reason everything else does. */
+
+export async function createShare(orgId, userId, { reportId, tokenHash, label, recipient, expiresAt }) {
+  assertOrg(orgId);
+  return one(
+    `insert into report_shares (token_hash, org_id, report_id, label, recipient, expires_at, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7) returning token_hash, expires_at`,
+    [tokenHash, orgId, reportId, label || null, recipient || null, expiresAt, userId || null]
+  );
+}
+
+export async function listShares(orgId, reportId) {
+  assertOrg(orgId);
+  return query(
+    `select token_hash, label, recipient, expires_at, revoked_at, opened_at, open_count, created_at
+     from report_shares where org_id = $1 and report_id = $2 order by created_at desc`,
+    [orgId, reportId]
+  );
+}
+
+export async function revokeShare(orgId, ref) {
+  assertOrg(orgId);
+  return one(
+    `update report_shares set revoked_at = now()
+     where org_id = $1 and left(token_hash, 16) = $2 and revoked_at is null
+     returning report_id`, [orgId, ref]
+  );
+}
+
+/* The public side. There is no org on the request — the token is the only
+   thing that identifies anything, so this is the one lookup in the module
+   that does not take an orgId, and it returns the org it belongs to. */
+export async function shareByTokenHash(tokenHash) {
+  const row = await one(
+    `select token_hash, org_id, report_id, label, recipient, expires_at, revoked_at
+     from report_shares where token_hash = $1`, [tokenHash]);
+  if (!row || row.revoked_at || new Date(row.expires_at) < new Date()) return null;
+  return row;
+}
+
+export async function noteShareOpened(tokenHash) {
+  await query(
+    `update report_shares set open_count = open_count + 1, opened_at = coalesce(opened_at, now())
+     where token_hash = $1`, [tokenHash]);
+}
+
+/* A shared report, with the site and organisation it belongs to. Reached only
+   through a share token, so it is keyed by report id alone — the token has
+   already established which report may be read. */
+export async function reportForShare(reportId) {
+  return one(
+    `select r.id, r.org_id, r.site_id, r.standard, r.period, r.revision, r.status,
+            r.submitted_at, r.content, s.name as site_name, s.country, s.industry,
+            o.name as org_name
+     from reports r join sites s on s.id = r.site_id join orgs o on o.id = r.org_id
+     where r.id = $1`, [reportId]);
+}
+
+export async function photosForReport(reportId) {
+  return query(
+    `select id, caption, content_type, taken_at, lat, lng from attachments
+     where report_id = $1 and deleted_at is null order by created_at asc`, [reportId]);
+}
+
+export async function photoForReport(reportId, attachmentId) {
+  return one(
+    `select * from attachments where id = $1 and report_id = $2 and deleted_at is null`,
+    [attachmentId, reportId]);
 }
 
 /* ---- credits ---- */

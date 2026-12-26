@@ -1,10 +1,14 @@
 import { newId } from "../lib/ids.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
-import { COOKIE, createSession, revokeSession, cookieOptions } from "../lib/session.js";
+import { COOKIE, createSession, revokeSession, revokeAllForUser, cookieOptions } from "../lib/session.js";
 import { requireUser } from "../lib/auth.js";
 import { query, one, tx } from "../db.js";
 import { audit, addCreditsIn } from "../lib/repo.js";
 import { config } from "../config.js";
+import { createHash, randomBytes } from "node:crypto";
+import { sendMail, passwordResetMessage } from "../lib/mailer.js";
+
+const tokenHash = (t) => createHash("sha256").update(t).digest("hex");
 
 const emailOk = (e) => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 320;
 
@@ -71,6 +75,98 @@ export default async function authRoutes(app) {
   app.post("/api/auth/logout", async (req, reply) => {
     await revokeSession(req.cookies?.[COOKIE]);
     reply.clearCookie(COOKIE, { path: "/" });
+    return { ok: true };
+  });
+
+  /* ------------------------- password reset -------------------------------
+     Two endpoints, and both of them lie by omission on purpose: neither says
+     whether an address is registered. "If that address has an account, a link
+     is on its way" is the only safe answer — anything else turns this into a
+     way to enumerate a competitor's client list. */
+
+  app.post("/api/auth/forgot", async (req, reply) => {
+    const { email } = req.body || {};
+    const same = { ok: true, message: "If that address has a Verda account, a reset link is on its way." };
+    if (!emailOk(email)) return reply.send(same);
+
+    const user = await one("select id, name, email, deleted_at from users where email = $1", [email]);
+    if (user && !user.deleted_at) {
+      /* One live token at a time. A second request supersedes the first, so a
+         link forwarded by mistake stops working as soon as a new one is asked
+         for. */
+      await query(`update password_resets set used_at = now()
+                   where user_id = $1 and used_at is null and expires_at > now()`, [user.id]);
+      const token = randomBytes(32).toString("base64url");
+      const expiresAt = new Date(Date.now() + config.resetTtlHours * 3600_000);
+      await query(
+        `insert into password_resets (token_hash, user_id, expires_at, requested_ip) values ($1,$2,$3,$4)`,
+        [tokenHash(token), user.id, expiresAt, req.ip || null]);
+      const url = `${config.appUrl}/#/reset?token=${encodeURIComponent(token)}`;
+      await sendMail(passwordResetMessage({
+        to: user.email, name: user.name, url, hours: config.resetTtlHours
+      }), req.log);
+      await audit({ userId: user.id, action: "auth.reset_requested", entity: "user", entityId: user.id, ip: req.ip });
+    } else {
+      // Spend roughly the same time either way, so the response time does not
+      // answer the question the status code refuses to.
+      await new Promise(r => setTimeout(r, 120));
+    }
+    return reply.send(same);
+  });
+
+  app.post("/api/auth/reset", async (req, reply) => {
+    const { token, password } = req.body || {};
+    if (typeof password !== "string" || password.length < 10) {
+      return reply.code(400).send({ error: "password must be at least 10 characters" });
+    }
+    if (typeof token !== "string" || !token) {
+      return reply.code(400).send({ error: "that reset link is not valid" });
+    }
+    const row = await one(
+      `select r.token_hash, r.user_id, r.expires_at, r.used_at, u.email, u.deleted_at
+       from password_resets r join users u on u.id = r.user_id
+       where r.token_hash = $1`, [tokenHash(token)]);
+    if (!row || row.used_at || row.deleted_at || new Date(row.expires_at) < new Date()) {
+      return reply.code(400).send({ error: "that reset link has expired or has already been used" });
+    }
+
+    const passwordHash = await hashPassword(password);
+    await tx(async (t) => {
+      await t.query("update users set password_hash = $2 where id = $1", [row.user_id, passwordHash]);
+      await t.query("update password_resets set used_at = now() where token_hash = $1", [row.token_hash]);
+    });
+    /* Every existing session goes. Whoever asked for the reset may be locking
+       someone else out, and that is the point. */
+    await revokeAllForUser(row.user_id);
+    await audit({ userId: row.user_id, action: "auth.reset_completed", entity: "user", entityId: row.user_id, ip: req.ip });
+
+    const { token: sessionToken, expiresAt } = await createSession(row.user_id, {
+      userAgent: req.headers["user-agent"], ip: req.ip });
+    reply.setCookie(COOKIE, sessionToken, cookieOptions(expiresAt));
+    return { ok: true, user: { id: row.user_id, email: row.email } };
+  });
+
+  /* Changing a password while signed in. Requires the current one: a session
+     left open on a shared machine must not be enough to take the account. */
+  app.post("/api/auth/password", { preHandler: requireUser }, async (req, reply) => {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof newPassword !== "string" || newPassword.length < 10) {
+      return reply.code(400).send({ error: "the new password must be at least 10 characters" });
+    }
+    const user = await one("select id, password_hash from users where id = $1", [req.user.id]);
+    const ok = await verifyPassword(typeof currentPassword === "string" ? currentPassword : "", user.password_hash);
+    if (!ok) {
+      await audit({ userId: req.user.id, action: "auth.password_change_failed", entity: "user", entityId: req.user.id, ip: req.ip });
+      return reply.code(401).send({ error: "the current password did not match" });
+    }
+    await query("update users set password_hash = $2 where id = $1", [req.user.id, await hashPassword(newPassword)]);
+    await audit({ userId: req.user.id, action: "auth.password_changed", entity: "user", entityId: req.user.id, ip: req.ip });
+    /* This session survives; every other one goes. Someone changing their
+       password because a laptop was stolen should not have to find the
+       sign-out button on the laptop. */
+    await query(`update sessions set revoked_at = now()
+                 where user_id = $1 and revoked_at is null and token_hash <> $2`,
+      [req.user.id, tokenHash(req.cookies?.[COOKIE] || "")]);
     return { ok: true };
   });
 

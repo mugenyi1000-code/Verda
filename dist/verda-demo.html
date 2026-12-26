@@ -891,6 +891,64 @@ td .empty-state { padding: 26px 16px; }
 .topbar { gap: 12px; flex-wrap: wrap; }
 .topbar-right { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
 
+/* ===========================================================================
+   STANDALONE PAGES
+   Two routes are not part of the app: a shared report, opened by a regulator
+   or a lender who has no account, and the page where someone sets a new
+   password from an emailed link. Both arrive from an email, often on a phone,
+   and often from somebody who has never seen Verda before. They get a plain
+   document, centred, with the app's chrome out of the way — and they must
+   print cleanly, because a district office will file a paper copy.
+   ======================================================================== */
+/* The ids are what the markup actually uses — a class selector here would
+   match nothing and quietly leave the whole app shell around a page meant for
+   someone who has never seen it. */
+body.standalone #sidebar,
+body.standalone > header,
+body.standalone .app-footer { display: none; }
+body.standalone .layout { display: block; }
+body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-width: none; }
+
+.shared-wrap { padding: 28px 18px 64px; background: var(--bg); min-height: 100vh; }
+.shared-card {
+  max-width: 920px; margin: 0 auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-feature);
+  padding: 30px 34px; box-shadow: var(--shadow-sm);
+}
+.shared-card.narrow { max-width: 520px; }
+.shared-card h1 { margin: 0 0 6px; font-size: 1.6rem; line-height: 1.25; }
+.shared-card h2 { margin: 26px 0 10px; font-size: 1.15rem; }
+.shared-card h3 { margin: 20px 0 8px; font-size: 1rem; }
+.shared-head {
+  display: flex; gap: 20px; justify-content: space-between; align-items: flex-start;
+  flex-wrap: wrap; padding-bottom: 18px; border-bottom: 2px solid var(--border);
+}
+.shared-meta { text-align: right; min-width: 200px; }
+.shared-meta p { margin: 6px 0 0; }
+.shared-body { margin: 20px 0; line-height: 1.65; }
+.shared-body p { margin: 0 0 12px; }
+
+/* A one-line verdict panel. The tone carries the meaning, so the left border
+   is the signal and the text stays readable in every theme. */
+.notice { border-left: 3px solid var(--accent); background: var(--surface-2);
+  padding: 12px 14px; border-radius: var(--r-control); margin: 14px 0; }
+.notice p { margin: 0; }
+.notice p + p { margin-top: 6px; }
+.notice-good { border-left-color: #0ca30c; }
+.notice-warning { border-left-color: #fab219; }
+.notice-critical { border-left-color: #d03b3b; }
+
+/* Side-by-side fields in a modal, collapsing on a phone. */
+.form-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.form-grid label { margin: 0; }
+
+@media print {
+  .shared-wrap { padding: 0; background: #fff; min-height: 0; }
+  .shared-card { max-width: none; border: 0; box-shadow: none; padding: 0; }
+  .modal-actions, .btn { display: none !important; }
+  .shared-card .photo-card img { max-height: 7cm; object-fit: contain; }
+}
+
 </style>
 
   <header class="topbar">
@@ -927,7 +985,7 @@ td .empty-state { padding: 26px 16px; }
     <main id="main"></main>
   </div>
 
-  <footer class="app-footer">Verda — a compliance monitoring platform by EEIS. Your data is saved in this browser and goes nowhere else. AI drafting, payments and multi-user sign-in are simulated pending backend integration.</footer>
+  <footer class="app-footer">Verda — a compliance monitoring platform by EEIS. <span id="footer-where">Your data is saved in this browser.</span> Payments are not connected yet.</footer>
   <!-- Set window.VERDA_API to a server URL to use a backend; with it unset
        the app runs entirely in this browser, as it always has. -->
 
@@ -981,6 +1039,36 @@ td .empty-state { padding: 26px 16px; }
     return payload;
   }
 
+  /* Raw bytes, for photographs. The JSON helper above stringifies everything,
+     which would turn a 3 MB JPEG into a 4 MB string of digits. */
+  async function upload(path, blob, contentType) {
+    if (!BASE) throw new ApiError("no server configured", 0, null);
+    let res;
+    try {
+      res = await fetch(BASE + path, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": contentType || blob.type || "application/octet-stream" },
+        body: blob
+      });
+    } catch (err) {
+      throw new ApiError("could not reach the server", 0, null);
+    }
+    let payload = null;
+    try { payload = await res.json(); } catch { /* unlikely here */ }
+    if (!res.ok) throw new ApiError((payload && payload.error) || res.statusText, res.status, payload);
+    return payload;
+  }
+
+  const qs = (q) => {
+    const parts = new URLSearchParams();
+    Object.entries(q || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") parts.append(k, v);
+    });
+    const s = parts.toString();
+    return s ? "?" + s : "";
+  };
+
   const VerdaApi = {
     isEnabled: () => !!BASE,
     baseUrl: () => BASE,
@@ -992,7 +1080,13 @@ td .empty-state { padding: 26px 16px; }
       signup: (d) => call("POST", "/api/auth/signup", d),
       login: (d) => call("POST", "/api/auth/login", d),
       logout: () => call("POST", "/api/auth/logout"),
-      me: () => call("GET", "/api/auth/me")
+      me: () => call("GET", "/api/auth/me"),
+      /* Reset always answers the same way, whether or not the address is
+         registered — so there is nothing for the caller to branch on. */
+      forgot: (email) => call("POST", "/api/auth/forgot", { email }),
+      reset: (token, password) => call("POST", "/api/auth/reset", { token, password }),
+      changePassword: (currentPassword, newPassword) =>
+        call("POST", "/api/auth/password", { currentPassword, newPassword })
     },
 
     orgs: {
@@ -1023,6 +1117,35 @@ td .empty-state { padding: 26px 16px; }
       list: (orgId) => call("GET", `/api/orgs/${orgId}/reports`),
       create: (orgId, d) => call("POST", `/api/orgs/${orgId}/reports`, d),
       submit: (orgId, id) => call("POST", `/api/orgs/${orgId}/reports/${id}/submit`)
+    },
+
+    /* Photographs. The evidence, and the reason any of this is worth hosting:
+       a photograph in localStorage dies with a cleared cache and never existed
+       on a second device. */
+    attachments: {
+      upload: (orgId, blob, meta = {}) =>
+        upload(`/api/orgs/${orgId}/attachments${qs(meta)}`, blob, meta.contentType),
+      list: (orgId, q = {}) => call("GET", `/api/orgs/${orgId}/attachments${qs(q)}`),
+      // A plain URL, so it can go straight into an <img src>. The session
+      // cookie travels with it because the image is same-origin to the API.
+      url: (orgId, id) => `${BASE}/api/orgs/${orgId}/attachments/${id}`,
+      remove: (orgId, id) => call("DELETE", `/api/orgs/${orgId}/attachments/${id}`)
+    },
+
+    /* The other half of sync. `since` is the cursor from the last pull; with
+       none, everything comes down. */
+    sync: {
+      pull: (orgId, since) => call("GET", `/api/orgs/${orgId}/sync${qs({ since })}`)
+    },
+
+    /* Capability links for regulators and lenders, who have no account and
+       should not need one to read a report that was submitted to them. */
+    shares: {
+      issue: (orgId, reportId, d) => call("POST", `/api/orgs/${orgId}/reports/${reportId}/shares`, d),
+      list: (orgId, reportId) => call("GET", `/api/orgs/${orgId}/reports/${reportId}/shares`),
+      revoke: (orgId, ref) => call("DELETE", `/api/orgs/${orgId}/shares/${ref}`),
+      // Public: the token is the authorisation.
+      open: (token) => call("GET", `/api/shared/${encodeURIComponent(token)}`)
     },
 
     /* Public — no session. The screening tool posts here so the aggregate is
@@ -14768,6 +14891,197 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     Promise.resolve(call).catch(() => { /* the local row is gone; the server copy is tidied on the next sync */ });
   }
 
+  /* ------------------------------ INBOUND SYNC ----------------------------
+     The push half, on its own, was a trap. A consultant who filed a month of
+     inspections on a phone and then opened the office desktop saw an empty
+     register and reasonably concluded the work was lost. Worse, a row deleted
+     in the office came back from the phone's copy on the phone's next push,
+     because the phone had never been told.
+
+     So this walks the other way: give the server the cursor from last time,
+     get back everything that has changed, and merge it by server id. Local
+     rows the server has never seen are left alone — they are the ones waiting
+     to be pushed. */
+
+  // Merge one server row into a local list, matching on serverId.
+  function mergeDown(listName, serverRow, toLocal) {
+    const list = state[listName] || (state[listName] = []);
+    const i = list.findIndex(x => x.serverId === serverRow.id);
+    if (serverRow.deletedAt) {
+      // Withdrawn upstream. Remove the local copy if there is one; if there is
+      // not, there is nothing to do — and nothing to push back.
+      if (i >= 0) { list.splice(i, 1); return "deleted"; }
+      return null;
+    }
+    const mapped = toLocal(serverRow);
+    if (i >= 0) {
+      // Keep the local id: the rest of the app addresses rows by it.
+      Object.assign(list[i], mapped, { serverId: serverRow.id });
+      delete list[i].pendingSync;
+      return "updated";
+    }
+    list.push(Object.assign({ id: uid(listName.slice(0, 3)) }, mapped, { serverId: serverRow.id }));
+    return "added";
+  }
+
+  // The reverse of RECORD_KINDS: which local list a server record belongs in.
+  const LIST_FOR_KIND = Object.fromEntries(
+    Object.entries(RECORD_KINDS).map(([list, def]) => [def.kind, list]));
+
+  // A server site id back to the local client name, for records that name one.
+  const clientNameFor = (siteId) => {
+    const c = (state.clients || []).find(x => x.serverId === siteId);
+    return c ? c.name : null;
+  };
+
+  async function pullServer() {
+    if (!syncable()) return { pulled: 0 };
+    let cursor = state.syncCursor || null, pulled = 0, pages = 0;
+    /* Several pages, if the device has been away a while — but bounded, so a
+       pathological cursor cannot spin here forever. */
+    for (;;) {
+      const res = await api().sync.pull(state.org.id, cursor);
+
+      (res.sites || []).forEach(s => {
+        if (mergeDown("clients", s, (r) => ({
+          name: r.name, country: r.country, industry: r.industry || "",
+          site: r.location || "", plan: r.plan || "", nextVisit: r.nextVisit || "",
+          permitExpiry: r.permitExpiry || "", status: r.status || "Active"
+        }))) pulled++;
+      });
+
+      (res.records || []).forEach(r => {
+        const listName = LIST_FOR_KIND[r.kind];
+        if (!listName) return;                 // a kind this build does not render
+        if (mergeDown(listName, r, (row) => {
+          /* The payload is the local row as it was entered, which is the whole
+             point of storing it: the register reads the same on the second
+             device as on the first. The columns beside it are what the server
+             indexes on, and they win where they disagree. */
+          const base = (row.payload && typeof row.payload === "object") ? { ...row.payload } : {};
+          delete base.id; delete base.serverId; delete base.pendingSync;
+          if (row.occurredOn) base.date = base.date || row.occurredOn;
+          if (row.siteId) base.client = clientNameFor(row.siteId) || base.client;
+          return base;
+        })) pulled++;
+      });
+
+      cursor = res.cursor || cursor;
+      pages++;
+      if (!res.more || pages >= 20) break;
+    }
+    state.syncCursor = cursor;
+    save();
+    return { pulled, cursor };
+  }
+
+  /* What the last sync did, in words. It lives out here because a pull that
+     brings rows down re-renders the screen — which wiped the confirmation
+     exactly when there was something to confirm. */
+  let lastSyncNote = "";
+
+  /* Push then pull, in that order: a row this device created should reach the
+     server before this device asks what it missed, or the pull's cursor moves
+     past it and the push looks like it never happened. */
+  async function syncBoth() {
+    const up = await syncPending();
+    let down = { pulled: 0 };
+    try { down = await pullServer(); } catch (err) { if (!unreachable(err)) throw err; }
+    return { ...up, ...down };
+  }
+
+  /* ---------------------------- PHOTOGRAPHS -------------------------------
+     A photograph is the evidence; everything else in Verda is a claim about
+     what happened. They are captured as data URLs so the app works with no
+     server at all, and uploaded as bytes when there is one. */
+
+  function dataUrlToBlob(src) {
+    const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(String(src || ""));
+    if (!m) return null;
+    const [, type, isB64, data] = m;
+    if (!isB64) return new Blob([decodeURIComponent(data)], { type });
+    const bin = atob(data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type });
+  }
+
+  /* Returns what reached the server, so the caller can say so honestly rather
+     than claim an archive it does not have. */
+  async function uploadPhotos(photos, meta) {
+    if (!syncable() || !photos || !photos.length) return { uploaded: 0, failed: 0 };
+    let uploaded = 0, failed = 0;
+    for (const p of photos) {
+      if (p.serverId) continue;
+      const blob = dataUrlToBlob(p.src);
+      if (!blob) { failed++; continue; }
+      try {
+        const res = await api().attachments.upload(state.org.id, blob, {
+          ...meta, caption: p.caption || "", contentType: blob.type || "image/jpeg"
+        });
+        p.serverId = res.id;
+        uploaded++;
+      } catch (err) {
+        failed++;
+        if (unreachable(err)) break;
+      }
+    }
+    save();
+    return { uploaded, failed };
+  }
+
+  /* A generated report, to the server: the revision series a lender reads is
+     the one thing in here that must outlive any single device. The report goes
+     first so its photographs have something to hang off. */
+  async function pushReport(rec) {
+    if (!syncable() || rec.serverId) return null;
+    const siteId = siteIdFor(rec.clientName);
+    if (!siteId) throw Object.assign(new Error("this client is not on the server yet"), { needsSite: true });
+    /* The server's period is a month. A report labelled "Q1 2026" or "Current
+       period" still needs one, so fall back to the month it was generated in —
+       the label the user typed travels in the content either way. */
+    const period = /^\d{4}-\d{2}$/.test(String(rec.period || "").trim())
+      ? rec.period.trim()
+      : new Date(rec.date || Date.now()).toISOString().slice(0, 7);
+
+    const server = await api().reports.create(state.org.id, {
+      siteId, standard: rec.standardName || rec.standard || "Verda", period,
+      content: {
+        periodLabel: rec.period, generatedAt: rec.date, standardTitle: rec.standardName,
+        narrative: rec.text, sections: rec.full ? rec.full.segmentData : null,
+        header: rec.full ? rec.full.header : null,
+        sectionLabels: rec.full ? rec.full.sectionLabels : null
+      }
+    });
+    rec.serverId = server.id;
+    rec.serverPeriod = period;
+    save();
+
+    /* And submitted. In this app generating a report IS the act of finishing
+       one — it is downloaded and handed to a client in the same breath — so a
+       stored copy that stayed an editable draft would misdescribe what
+       happened. A correction becomes revision 2 and supersedes this one, which
+       keeps the series a lender has already read readable. */
+    try {
+      const done = await api().reports.submit(state.org.id, server.id);
+      if (done && done.status) rec.serverStatus = done.status;
+      save();
+    } catch (err) {
+      // The revision is stored either way; it is simply still a draft, and the
+      // share modal will say so rather than pretending otherwise.
+      rec.serverStatus = "draft";
+      save();
+    }
+
+    // Then the photographs, each tied to the report and its site.
+    let uploaded = 0, failed = 0;
+    for (const [, seg] of Object.entries((rec.full && rec.full.segmentData) || {})) {
+      const res = await uploadPhotos(seg.photos, { reportId: server.id, siteId });
+      uploaded += res.uploaded; failed += res.failed;
+    }
+    return { id: server.id, revision: server.revision, period, uploaded, failed };
+  }
+
   // A server session outlives the tab, so on load ask whether one is still
   // valid rather than trusting the local record of who is signed in.
   async function restoreServerSession() {
@@ -14777,7 +15091,10 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       if (me && me.user) {
         await adoptServerSession(me);
         renderTopbar(); route();
-        syncPending().catch(() => { /* reported on the Credits screen */ });
+        /* Both ways. A device that only ever pushes shows an empty register
+           to anyone who signs in on a second one. */
+        syncBoth().then(r => { if (r.pulled) route(); })
+          .catch(() => { /* reported on the Credits screen */ });
       }
     } catch (err) {
       if (!unreachable(err) && state.user && state.user.server) {
@@ -14817,6 +15134,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       country: "ug",            // active jurisdiction — drives permits and the regulatory register
       user: null,
       org: null,                // the organisation a server session belongs to
+      syncCursor: null,         // how far down from the server this device has read
       users: [],
       clients: JSON.parse(JSON.stringify(VERDA_SEED.clients)),
       credits: {},
@@ -15200,11 +15518,34 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
   }
 
   function currentSectionId() {
-    const h = location.hash.replace(/^#\//, "");
+    const h = location.hash.replace(/^#\//, "").split("?")[0];
     return SECTIONS.some(s => s.id === h) ? h : "dashboard";
   }
 
+  /* Two routes are not sections: they are standalone pages reached from a link
+     in an email, by people who may have no account at all. They take over the
+     whole window rather than appearing inside the app shell — a district
+     officer opening a shared report should not be looking at somebody else's
+     navigation. */
+  function standaloneRoute() {
+    const raw = location.hash.replace(/^#\//, "");
+    const [path, qs] = raw.split("?");
+    if (path !== "shared" && path !== "reset") return null;
+    const params = new URLSearchParams(qs || "");
+    return { path, token: params.get(path === "shared" ? "t" : "token") || "" };
+  }
+
   function route() {
+    const standalone = standaloneRoute();
+    if (standalone) {
+      document.body.classList.add("standalone");
+      const main = document.getElementById("main");
+      main.innerHTML = "";
+      if (standalone.path === "shared") renderSharedReport(main, standalone.token);
+      else renderPasswordReset(main, standalone.token);
+      return;
+    }
+    document.body.classList.remove("standalone");
     const id = currentSectionId();
     document.querySelectorAll(".nav-item").forEach(a => a.classList.toggle("active", a.dataset.id === id));
     const section = SECTIONS.find(s => s.id === id);
@@ -15213,6 +15554,172 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     section.render(main);
     addPageHeaderIllustration(main, id);
     updateCreditsChip();
+    updateFooter();
+  }
+
+  /* ---------------------- THE REGULATOR'S VIEW ----------------------------
+     No account, no password, no app. One report, read-only, with its
+     photographs and a note of who it was issued to. */
+  function renderSharedReport(main, token) {
+    main.innerHTML = `<div class="shared-wrap"><div class="shared-card">
+      <p class="muted">Opening the shared report…</p></div></div>`;
+    const box = main.querySelector(".shared-card");
+
+    if (!apiOn()) {
+      box.innerHTML = `<h1>Shared report</h1>
+        <p>This copy of Verda is not connected to a server, so it cannot open a shared link.
+           Ask whoever sent it for the address of their Verda server.</p>`;
+      return;
+    }
+    if (!token) {
+      box.innerHTML = `<h1>Shared report</h1><p>That link is missing its token. Ask the sender for a new one.</p>`;
+      return;
+    }
+
+    api().shares.open(token).then(data => {
+      const r = data.report || {};
+      const content = r.content || {};
+      const sections = content.sections || {};
+      const labels = content.sectionLabels || {};
+
+      /* The narrative is the generated text. It is rendered as paragraphs
+         rather than as markup: it came from a server response, and nothing
+         that arrives that way is written into the page as HTML. */
+      const narrative = String(content.narrative || "")
+        .split(/\n{2,}/).filter(Boolean)
+        .map(para => `<p>${esc(para).replace(/\n/g, "<br/>")}</p>`).join("");
+
+      const photos = (data.photos || []).length
+        ? `<h2>Photographs</h2>
+           <div class="photo-grid report-photos">${data.photos.map(p => `
+             <figure class="photo-card">
+               <img src="${esc(api().baseUrl() + p.url)}" alt="${esc(p.caption || "Site photograph")}" loading="lazy" />
+               <figcaption>${esc(p.caption || "")}${p.lat != null && p.lng != null
+                 ? `<span class="muted small"> · ${esc(Number(p.lat).toFixed(4))}, ${esc(Number(p.lng).toFixed(4))}</span>` : ""}</figcaption>
+             </figure>`).join("")}</div>`
+        : "";
+
+      const tables = Object.entries(sections).map(([id, seg]) => {
+        const rows = Object.entries(seg.tables || {});
+        if (!rows.length) return "";
+        return `<h3>${esc(labels[id] || id)}</h3>` + rows.map(([tid, data2]) => {
+          if (!Array.isArray(data2) || !data2.length) return "";
+          const cols = Object.keys(data2[0]);
+          return `<table class="table"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+            <tbody>${data2.map(row => `<tr>${cols.map(c => `<td>${esc(String(row[c] ?? ""))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+        }).join("");
+      }).join("");
+
+      box.innerHTML = `
+        <div class="shared-head">
+          <div>
+            <p class="eyebrow">${esc(r.standard || "Compliance report")}</p>
+            <h1>${esc(data.site ? data.site.name : "Site")} — ${esc(content.periodLabel || r.period || "")}</h1>
+            <p class="muted">Prepared by <strong>${esc(data.org || "")}</strong>${data.site && data.site.country
+              ? ` · ${esc(countryName(data.site.country))}` : ""}${data.site && data.site.industry
+              ? ` · ${esc(data.site.industry)}` : ""}</p>
+          </div>
+          <div class="shared-meta">
+            ${statusBadge(r.status === "submitted" ? "Submitted" : r.status === "superseded" ? "Superseded by a later revision" : esc(r.status || ""),
+               r.status === "submitted" ? "good" : "warning")}
+            <p class="small muted">Revision ${esc(String(r.revision || 1))}${r.submittedAt
+              ? ` · submitted ${esc(String(r.submittedAt).slice(0, 10))}` : ""}</p>
+            ${data.sharedWith ? `<p class="small muted">Shared with ${esc(data.sharedWith)}</p>` : ""}
+            ${data.expiresAt ? `<p class="small muted">This link stops working on ${esc(String(data.expiresAt).slice(0, 10))}</p>` : ""}
+          </div>
+        </div>
+        ${r.status === "superseded" ? `<div class="notice notice-warning">
+          <p><strong>A later revision of this period exists.</strong> This copy is kept readable because it may already
+             have been relied on, but ask the preparer for the current revision before acting on it.</p></div>` : ""}
+        <div class="shared-body">${narrative || `<p class="muted">This report has no narrative text.</p>`}</div>
+        ${tables}
+        ${photos}
+        <hr/>
+        <p class="small muted">Prepared in Verda. This page is a read-only copy of one report, opened with a link that its
+           preparer can withdraw. It grants no other access to their records.</p>
+        <div class="modal-actions" style="justify-content:flex-start">
+          <button class="btn btn-ghost" id="shared-print">Print or save as PDF</button>
+        </div>`;
+      box.querySelector("#shared-print").addEventListener("click", () => window.print());
+    }).catch(err => {
+      box.innerHTML = `<h1>This link does not open a report</h1>
+        <p>${err.status === 404
+          ? "It has expired, been withdrawn by whoever sent it, or was mistyped. Links are usually valid for a few weeks."
+          : `The server answered: ${esc(err.message)}`}</p>
+        <p class="muted small">Ask the organisation that sent it to issue a new one — it takes them a moment and the
+           new link will show the current revision.</p>`;
+    });
+  }
+
+  /* ------------------------- SETTING A NEW PASSWORD ----------------------- */
+  function renderPasswordReset(main, token) {
+    main.innerHTML = `<div class="shared-wrap"><div class="shared-card narrow">
+      <h1>Choose a new password</h1>
+      ${!apiOn()
+        ? `<p>This copy of Verda is not connected to a server, so there is no password to reset here.</p>`
+        : !token
+        ? `<p>That reset link is missing its token. Ask for a new one from the login screen.</p>`
+        : `<p class="muted">Links last two hours and work once. Setting a new password signs out every other device,
+             which is the point if one of them is the reason you are here.</p>
+           <form id="reset-form">
+             <label>New password<input required type="password" name="password" minlength="10"
+               autocomplete="new-password" /></label>
+             <label>Type it again<input required type="password" name="confirm" minlength="10"
+               autocomplete="new-password" /></label>
+             <p class="small muted">At least 10 characters. A short phrase you will remember beats a short password you
+                will not.</p>
+             <div class="modal-actions" style="justify-content:flex-start">
+               <button type="submit" class="btn btn-primary">Set the password</button>
+             </div>
+           </form>
+           <p class="small" id="reset-msg"></p>`}
+    </div></div>`;
+
+    const form = main.querySelector("#reset-form");
+    if (!form) return;
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = main.querySelector("#reset-msg");
+      const fd = new FormData(form);
+      const pw = String(fd.get("password") || "");
+      if (pw !== String(fd.get("confirm") || "")) {
+        msg.textContent = "Those two do not match.";
+        return;
+      }
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = "Setting\u2026";
+      try {
+        const res = await api().auth.reset(token, pw);
+        if (res && res.user) {
+          // The reset signs you in, so go straight into the app rather than
+          // bouncing the user to a login form they have just satisfied.
+          await adoptServerSession({ user: res.user });
+          msg.textContent = "Done — you are signed in.";
+          location.hash = "#/dashboard";
+          renderTopbar();
+          syncBoth().catch(() => { /* the Credits screen reports it */ });
+        }
+      } catch (err) {
+        btn.disabled = false; btn.textContent = "Set the password";
+        msg.textContent = err.status === 400
+          ? "That link has expired or has already been used. Ask for a new one from the login screen."
+          : `The server answered: ${err.message}`;
+      }
+    });
+  }
+
+  /* The footer used to say, in every deployment, that data "is saved in this
+     browser and goes nowhere else". With a server configured and a user signed
+     in, that is simply untrue, and a compliance product that misdescribes
+     where its evidence lives has a problem bigger than a stale string. */
+  function updateFooter() {
+    const el = document.getElementById("footer-where");
+    if (!el) return;
+    el.textContent = !apiOn()
+      ? "Your data is saved in this browser and goes nowhere else."
+      : syncable()
+      ? `Your records sync to ${api().baseUrl()}, and keep working on this device when it cannot be reached.`
+      : "Your data is saved in this browser. Sign in to sync it to the server.";
   }
 
   function updateCreditsChip() {
@@ -15562,6 +16069,126 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
   }
 
   /* ============================ AUTH (demo) ============================ */
+  /* ------------------------- SHARING WITH A REGULATOR ---------------------
+     The people who most need to read a compliance report are the least likely
+     to create an account to do it: a district environment officer, a lender's
+     consultant, a buyer's audit team. Asking them to sign up is how a report
+     ends up as an email attachment instead — unversioned, unlogged and three
+     revisions out of date. So: one link, one report, an expiry, revocable, and
+     every open recorded. */
+  function openShareModal(rec) {
+    if (!rec || !rec.serverId) return;
+    const overlay = h(`<div class="modal-overlay"><div class="modal modal-wide">
+      <h2>Share this report</h2>
+      <p class="muted small">A read-only link to the ${esc(rec.standardName || "Verda")} report for
+        <strong>${esc(rec.clientName)}</strong>, ${esc(rec.period)}. Whoever has the link can read that one report and
+        its photographs — nothing else in your account, and no other period. They need no account and no password.</p>
+      <form id="share-form">
+        <div class="form-grid">
+          <label>Who is it for?<input name="label" placeholder="NEMA — Kampala district office" maxlength="200" /></label>
+          <label>Email it to (optional)<input name="recipient" type="email" placeholder="officer@example.go.ug" /></label>
+          <label>Stops working after
+            <select name="days">
+              <option value="7">7 days</option>
+              <option value="30" selected>30 days</option>
+              <option value="90">90 days</option>
+              <option value="365">a year</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="share-close">Close</button>
+          <button type="submit" class="btn btn-primary">Create the link</button>
+        </div>
+      </form>
+      <div id="share-out"></div>
+      <h3 style="margin-top:18px">Links already issued</h3>
+      <div id="share-list"><p class="muted small">Loading…</p></div>
+    </div></div>`);
+    document.body.appendChild(overlay);
+    const close = () => overlay.remove();
+    overlay.querySelector("#share-close").addEventListener("click", close);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+
+    async function refreshShares() {
+      const box = overlay.querySelector("#share-list");
+      try {
+        const res = await api().shares.list(state.org.id, rec.serverId);
+        box.innerHTML = res.shares.length ? `<table class="table"><thead><tr>
+            <th>For</th><th>Status</th><th>Opened</th><th>Expires</th><th></th></tr></thead><tbody>
+          ${res.shares.map(sh => `<tr>
+            <td>${esc(sh.label || sh.recipient || "—")}</td>
+            <td>${sh.revokedAt ? statusBadge("Withdrawn", "critical")
+                 : sh.live ? statusBadge("Live", "good") : statusBadge("Expired", "warning")}</td>
+            <td>${sh.openCount ? `${sh.openCount}×, first ${String(sh.openedAt).slice(0, 10)}` : "not yet"}</td>
+            <td>${String(sh.expiresAt).slice(0, 10)}</td>
+            <td>${sh.live ? `<button class="btn btn-ghost btn-sm" data-revoke="${esc(sh.ref)}">Withdraw</button>` : ""}</td>
+          </tr>`).join("")}</tbody></table>
+          <p class="muted small">The link itself is shown once, when it is created, and is not stored anywhere it can be
+             read again — which is also what stops a stolen database becoming a set of live links. Lost one? Create
+             another and withdraw the old.</p>`
+          : `<p class="muted small">None yet.</p>`;
+        box.querySelectorAll("[data-revoke]").forEach(b => b.addEventListener("click", async () => {
+          if (!confirm("Withdraw this link? Anyone holding it stops being able to open the report.")) return;
+          b.disabled = true;
+          try { await api().shares.revoke(state.org.id, b.dataset.revoke); } catch (err) { alert(err.message); }
+          refreshShares();
+        }));
+      } catch (err) {
+        box.innerHTML = `<p class="muted small">Could not read the list of links: ${esc(err.message)}</p>`;
+      }
+    }
+    refreshShares();
+
+    overlay.querySelector("#share-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const btn = e.target.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = "Creating…";
+      try {
+        const res = await api().shares.issue(state.org.id, rec.serverId, {
+          label: (fd.get("label") || "").trim(),
+          recipient: (fd.get("recipient") || "").trim(),
+          days: Number(fd.get("days"))
+        });
+        overlay.querySelector("#share-out").innerHTML = `
+          <div class="notice notice-good" style="margin-top:14px">
+            <p><strong>The link is ready.</strong> ${res.emailed
+              ? `It has also been emailed to ${esc((fd.get("recipient") || "").trim())}.`
+              : "Copy it now — it is not shown again."}</p>
+            <label>Link<input id="share-url" readonly value="${esc(res.url)}" /></label>
+            <div class="modal-actions" style="justify-content:flex-start">
+              <button type="button" class="btn btn-primary btn-sm" id="share-copy">Copy</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="share-open">Open it yourself</button>
+            </div>
+            <p class="muted small">It stops working on ${esc(String(res.expiresAt).slice(0, 10))}, and you can withdraw
+               it before then.</p>
+          </div>`;
+        const urlInput = overlay.querySelector("#share-url");
+        overlay.querySelector("#share-copy").addEventListener("click", async () => {
+          urlInput.select();
+          try {
+            await navigator.clipboard.writeText(res.url);
+            overlay.querySelector("#share-copy").textContent = "Copied";
+          } catch {
+            // Clipboard access is refused in plenty of contexts. The text is
+            // selected, so Ctrl+C still works — say so instead of failing.
+            overlay.querySelector("#share-copy").textContent = "Press Ctrl+C";
+          }
+        });
+        overlay.querySelector("#share-open").addEventListener("click", () => window.open(res.url, "_blank"));
+        e.target.reset();
+        refreshShares();
+      } catch (err) {
+        alert(err.status === 409
+          ? "Only a submitted report can be shared. Keep it on the server first."
+          : `The link could not be created: ${err.message}`);
+      } finally {
+        btn.disabled = false; btn.textContent = "Create the link";
+      }
+    });
+  }
+
   function openAuthModal(mode) {
     const overlay = h(`<div class="modal-overlay"><div class="modal">
       <h2>${mode === "signup" ? T().signup : T().login}</h2>
@@ -15587,10 +16214,36 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
           <button type="submit" class="btn btn-primary">${mode === "signup" ? T().signup : T().login}</button>
         </div>
       </form>
+      ${mode !== "signup" && apiOn()
+        ? `<p class="small" style="margin-top:10px"><a href="#" id="auth-forgot">I have forgotten my password</a></p>
+           <p class="small muted" id="auth-forgot-msg" hidden></p>`
+        : ""}
     </div></div>`);
     document.body.appendChild(overlay);
     overlay.querySelector("#auth-cancel").addEventListener("click", () => overlay.remove());
     overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
+
+    const forgot = overlay.querySelector("#auth-forgot");
+    if (forgot) forgot.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const msg = overlay.querySelector("#auth-forgot-msg");
+      const email = (overlay.querySelector('input[name="email"]').value || "").trim().toLowerCase();
+      if (!email) {
+        msg.hidden = false;
+        msg.textContent = "Type your email address above first, then press this again.";
+        overlay.querySelector('input[name="email"]').focus();
+        return;
+      }
+      forgot.textContent = "Sending\u2026";
+      try { await api().auth.forgot(email); } catch { /* the answer is the same either way */ }
+      msg.hidden = false;
+      /* Deliberately the same words whether or not the address is registered:
+         anything else turns this into a way to find out who a competitor's
+         clients are. */
+      msg.textContent = "If that address has a Verda account, a reset link is on its way. The link lasts two hours and works once.";
+      forgot.textContent = "Send it again";
+    });
+
     overlay.querySelector("#auth-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -15615,9 +16268,12 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
           overlay.remove();
           renderTopbar();
           route();
-          // Anything entered on this device before the server existed, or while
-          // it was unreachable, goes up now.
-          syncPending().catch(() => { /* the Credits screen shows what is waiting */ });
+          /* Anything entered on this device before the server existed, or
+             while it was unreachable, goes up now — and anything entered on
+             another device comes down, which is what makes signing in on a new
+             browser show the organisation's work rather than an empty app. */
+          syncBoth().then(r => { if (r.pulled) route(); })
+            .catch(() => { /* the Credits screen shows what is waiting */ });
           return;
         } catch (err) {
           if (!unreachable(err)) {
@@ -16312,6 +16968,11 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         <td class="row-actions">
           <button class="btn btn-ghost btn-sm" data-dl="${esc(r.id)}">.txt</button>
           <button class="btn btn-ghost btn-sm" data-dlhtml="${esc(r.id)}">Full report</button>
+          ${syncable()
+            ? (r.serverId
+                ? `<button class="btn btn-ghost btn-sm" data-share="${esc(r.id)}" title="Issue a read-only link for a regulator or lender">Share link</button>`
+                : `<button class="btn btn-ghost btn-sm" data-keep="${esc(r.id)}" title="Store this report and its photographs on the server">Keep on the server</button>`)
+            : ""}
           ${removeBtn(r.clientName + " " + r.period)}
         </td></tr>`).join("") ||
         emptyState("documents", "No reports yet. Pick a format above, tick the sections that apply, and <strong>Generate</strong> — the tables and photographs come with it.", 7);
@@ -16324,6 +16985,29 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         const r = state.reports.find(x => x.id === btn.dataset.dlhtml);
         if (!r.full) { alert("This report was generated before tables and photos were stored. Generate it again to get the full version."); return; }
         downloadHtml(`${base(r)}.html`, buildReportHtml(r));
+      }));
+      main.querySelectorAll("[data-keep]").forEach(btn => btn.addEventListener("click", async () => {
+        const r = state.reports.find(x => x.id === btn.dataset.keep);
+        const was = btn.textContent;
+        btn.disabled = true; btn.textContent = "Uploading\u2026";
+        try {
+          const res = await pushReport(r);
+          const photos = res.uploaded
+            ? ` ${res.uploaded} photograph${res.uploaded === 1 ? "" : "s"} uploaded.`
+            : "";
+          const lost = res.failed ? ` ${res.failed} photograph(s) could not be uploaded — press Keep on the server again when the connection is better.` : "";
+          alert(`Revision ${res.revision} of the ${res.period} report is on the server.${photos}${lost}\n\nIt can now be shared with a regulator or a lender without giving them an account.`);
+        } catch (err) {
+          alert(err.needsSite
+            ? `"${r.clientName}" has not reached the server yet. Press Sync now on the Credits screen, then try again.`
+            : `The report could not be stored: ${err.message}`);
+        } finally {
+          btn.disabled = false; btn.textContent = was;
+          refreshList();
+        }
+      }));
+      main.querySelectorAll("[data-share]").forEach(btn => btn.addEventListener("click", () => {
+        openShareModal(state.reports.find(x => x.id === btn.dataset.share));
       }));
       wireRemove(main, "reports", r => `the ${r.standardName || "Verda"} report for ${r.clientName} (${r.period})`, () => {
         refreshList(); refreshPrior();
@@ -16403,6 +17087,29 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       refreshList();
       refreshPrior();             // this report is now the carry-forward source
       updateProgress();
+
+      /* With a server configured, offer to put it there now. The alternative —
+         finding the button in the list later — is how a month's photographs
+         end up living only in a browser cache. */
+      if (syncable()) {
+        const actions = preview.querySelector(".modal-actions");
+        const keep = h(`<button class="btn btn-ghost" id="rep-keep">Keep on the server</button>`);
+        actions.appendChild(keep);
+        keep.addEventListener("click", async () => {
+          keep.disabled = true; keep.textContent = "Uploading\u2026";
+          try {
+            const res = await pushReport(rec);
+            keep.textContent = `On the server (revision ${res.revision})`;
+            if (res.failed) keep.textContent += ` — ${res.failed} photo(s) failed`;
+            refreshList();
+          } catch (err) {
+            keep.disabled = false; keep.textContent = "Keep on the server";
+            alert(err.needsSite
+              ? `"${client.name}" has not reached the server yet. Press Sync now on the Credits screen, then try again.`
+              : `The report could not be stored: ${err.message}`);
+          }
+        });
+      }
     });
   }
 
@@ -19003,22 +19710,40 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
               ? `${statusBadge(pendingRows().length + " row(s) not yet on the server", "warning")} \u2014 they are safe in this browser.`
               : statusBadge("Everything has reached the server", "good")}</p>
             <button class="btn" id="cr-sync">Sync now</button>
-            <p class="small muted" id="cr-sync-msg"></p>`
+            <p class="small muted" id="cr-sync-msg">${esc(lastSyncNote)}</p>`
             : ""}
           <p class="muted small">Sites, incidents, risks, actions, training, equipment, sub-contractors and workforce hours
-             are pushed to the server as you enter them, and queued here when it cannot be reached. Reports and photographs
-             stay on this device for now.</p>`;
+             are pushed to the server as you enter them, and queued here when it cannot be reached. Changes made on another
+             device come back down on sign-in, when the connection returns, and whenever you press Sync now — including
+             deletions, so a row withdrawn in the office does not reappear from a phone.</p>
+          <p class="muted small">Generated reports and their photographs go up when you press <strong>Keep on the
+             server</strong> on the report. That is what puts the evidence somewhere a cleared browser cache cannot
+             reach, and what makes a share link for a regulator possible.</p>`;
         const syncBtn = box.querySelector("#cr-sync");
         if (syncBtn) {
           syncBtn.addEventListener("click", async () => {
             const msg = box.querySelector("#cr-sync-msg");
             syncBtn.disabled = true; msg.textContent = "Syncing\u2026";
-            const r = await syncPending();
-            msg.textContent = r.total === 0
-              ? "Nothing was waiting."
-              : `${r.pushed} of ${r.total} pushed${r.failed ? `, ${r.failed} still waiting` : ""}.`;
+            let r;
+            try {
+              r = await syncBoth();
+            } catch (err) {
+              lastSyncNote = `The server answered with: ${err.message}`;
+              msg.textContent = lastSyncNote;
+              syncBtn.disabled = false;
+              return;
+            }
+            const up = r.total === 0
+              ? "Nothing was waiting to go up"
+              : `${r.pushed} of ${r.total} pushed${r.failed ? `, ${r.failed} still waiting` : ""}`;
+            const down = r.pulled ? `, ${r.pulled} row(s) came down from the server` : "";
+            lastSyncNote = `${up}${down}.`;
+            msg.textContent = lastSyncNote;
             syncBtn.disabled = false;
-            if (r.pushed) setTimeout(serverPanel, 1200);
+            // A pull changes what every screen shows, so the app re-renders —
+            // and serverPanel() puts the note back when it does.
+            if (r.pulled) route();
+            else if (r.pushed) setTimeout(serverPanel, 1200);
           });
         }
       }).catch(() => {
@@ -20993,7 +21718,8 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     // so the queue drains on the browser's own online event rather than waiting
     // for a reload or for someone to find the Sync button.
     window.addEventListener("online", () => {
-      syncPending().catch(() => { /* still queued; the Credits screen says so */ });
+      syncBoth().then(r => { if (r.pulled) route(); })
+        .catch(() => { /* still queued; the Credits screen says so */ });
     });
 
     window.addEventListener("hashchange", () => { window.__verdaMapActive = false; buildNav(); route(); });

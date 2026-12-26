@@ -18,7 +18,38 @@ export const config = {
   anthropicKey: process.env.ANTHROPIC_API_KEY || "",
   sessionTtlDays: 30,
   // A signup with no org gets this many drafting credits.
-  signupCredits: 100
+  signupCredits: 100,
+
+  /* Where the browser app lives, for links inside emails. Falls back to the
+     first allowed origin, which is right in every deployment where the app and
+     the API are configured together. */
+  get appUrl() {
+    return (process.env.APP_URL || this.allowedOrigins[0] || "http://localhost:8080").replace(/\/+$/, "");
+  },
+
+  /* Evidence photographs. "local" writes under storageDir; "s3" talks to any
+     S3-compatible endpoint. See lib/storage.js. */
+  storageDriver: (process.env.STORAGE_DRIVER || "local").toLowerCase(),
+  storageDir: process.env.STORAGE_DIR || "./var/storage",
+  s3: {
+    bucket: process.env.S3_BUCKET || "",
+    region: process.env.S3_REGION || "auto",
+    host: process.env.S3_HOST || "",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID || "",
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || "",
+    // MinIO and most self-hosted gateways need bucket-in-path; AWS and R2 do not.
+    pathStyle: process.env.S3_PATH_STYLE === "1"
+  },
+
+  /* Outbound email. See lib/mailer.js. */
+  mailDriver: (process.env.MAIL_DRIVER || "log").toLowerCase(),
+  mailApiKey: process.env.MAIL_API_KEY || "",
+  mailFrom: process.env.MAIL_FROM || "Verda <no-reply@localhost>",
+
+  // How long a password-reset link stays usable.
+  resetTtlHours: 2,
+  // How long a report share link stays usable unless the issuer shortens it.
+  shareTtlDays: 30
 };
 
 /* Called at boot by index.js, not at import time, so tests can build an app
@@ -34,5 +65,21 @@ export function assertProductionConfig() {
   }
   if (config.env === "production" && config.allowedOrigins.some(o => o.startsWith("http://"))) {
     throw new Error("ALLOWED_ORIGINS contains a plain-http origin — credentials would travel in clear");
+  }
+  /* A storage driver that is named but not configured fails on the first
+     photograph someone uploads on site, which is the worst possible moment to
+     find out. Check it at boot instead. */
+  if (config.storageDriver === "s3") {
+    for (const k of ["bucket", "host", "accessKeyId", "secretAccessKey"]) {
+      if (!config.s3[k]) throw new Error(`STORAGE_DRIVER=s3 needs S3_${k.replace(/[A-Z]/g, c => "_" + c).toUpperCase()}`);
+    }
+  } else if (config.storageDriver !== "local") {
+    throw new Error(`STORAGE_DRIVER must be "local" or "s3", not "${config.storageDriver}"`);
+  }
+  if (config.mailDriver !== "log" && !config.mailApiKey) {
+    throw new Error(`MAIL_DRIVER=${config.mailDriver} needs MAIL_API_KEY`);
+  }
+  if (config.env === "production" && config.mailDriver === "log") {
+    throw new Error("MAIL_DRIVER=log in production means nobody can reset a password — configure a provider");
   }
 }

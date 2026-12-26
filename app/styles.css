@@ -884,3 +884,61 @@ td .empty-state { padding: 26px 16px; }
 .topbar-right select { flex: 0 0 auto; width: auto; padding-right: 26px; }
 .topbar { gap: 12px; flex-wrap: wrap; }
 .topbar-right { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+
+/* ===========================================================================
+   STANDALONE PAGES
+   Two routes are not part of the app: a shared report, opened by a regulator
+   or a lender who has no account, and the page where someone sets a new
+   password from an emailed link. Both arrive from an email, often on a phone,
+   and often from somebody who has never seen Verda before. They get a plain
+   document, centred, with the app's chrome out of the way — and they must
+   print cleanly, because a district office will file a paper copy.
+   ======================================================================== */
+/* The ids are what the markup actually uses — a class selector here would
+   match nothing and quietly leave the whole app shell around a page meant for
+   someone who has never seen it. */
+body.standalone #sidebar,
+body.standalone > header,
+body.standalone .app-footer { display: none; }
+body.standalone .layout { display: block; }
+body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-width: none; }
+
+.shared-wrap { padding: 28px 18px 64px; background: var(--bg); min-height: 100vh; }
+.shared-card {
+  max-width: 920px; margin: 0 auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-feature);
+  padding: 30px 34px; box-shadow: var(--shadow-sm);
+}
+.shared-card.narrow { max-width: 520px; }
+.shared-card h1 { margin: 0 0 6px; font-size: 1.6rem; line-height: 1.25; }
+.shared-card h2 { margin: 26px 0 10px; font-size: 1.15rem; }
+.shared-card h3 { margin: 20px 0 8px; font-size: 1rem; }
+.shared-head {
+  display: flex; gap: 20px; justify-content: space-between; align-items: flex-start;
+  flex-wrap: wrap; padding-bottom: 18px; border-bottom: 2px solid var(--border);
+}
+.shared-meta { text-align: right; min-width: 200px; }
+.shared-meta p { margin: 6px 0 0; }
+.shared-body { margin: 20px 0; line-height: 1.65; }
+.shared-body p { margin: 0 0 12px; }
+
+/* A one-line verdict panel. The tone carries the meaning, so the left border
+   is the signal and the text stays readable in every theme. */
+.notice { border-left: 3px solid var(--accent); background: var(--surface-2);
+  padding: 12px 14px; border-radius: var(--r-control); margin: 14px 0; }
+.notice p { margin: 0; }
+.notice p + p { margin-top: 6px; }
+.notice-good { border-left-color: #0ca30c; }
+.notice-warning { border-left-color: #fab219; }
+.notice-critical { border-left-color: #d03b3b; }
+
+/* Side-by-side fields in a modal, collapsing on a phone. */
+.form-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.form-grid label { margin: 0; }
+
+@media print {
+  .shared-wrap { padding: 0; background: #fff; min-height: 0; }
+  .shared-card { max-width: none; border: 0; box-shadow: none; padding: 0; }
+  .modal-actions, .btn { display: none !important; }
+  .shared-card .photo-card img { max-height: 7cm; object-fit: contain; }
+}

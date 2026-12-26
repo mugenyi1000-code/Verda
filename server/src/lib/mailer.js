@@ -1,0 +1,119 @@
+/* Outbound email.
+ *
+ * Verda sends very little: a password reset, a share link, an invitation. That
+ * is too little to justify an SMTP client, and SMTP from a cloud host is
+ * mostly blocked anyway. So the driver is an HTTP call to whichever
+ * transactional provider the deployment uses — they all take one JSON POST.
+ *
+ *   log     (default) — writes the message to the server log. Correct for
+ *                       development, and the only driver that needs nothing.
+ *                       A reset link printed in the log is a reset link the
+ *                       developer can use.
+ *   resend            — api.resend.com
+ *   postmark          — api.postmarkapp.com
+ *   sendgrid          — api.sendgrid.com
+ *
+ * Nothing here ever throws into a request handler: an email that failed to
+ * send must not turn "we have sent you a link" into a 500, and must not tell
+ * the caller whether the address exists.
+ */
+import { config } from "../config.js";
+
+const PROVIDERS = {
+  resend: {
+    url: () => "https://api.resend.com/emails",
+    headers: (key) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" }),
+    body: ({ to, from, subject, text, html }) => ({ from, to: [to], subject, text, html })
+  },
+  postmark: {
+    url: () => "https://api.postmarkapp.com/email",
+    headers: (key) => ({ "X-Postmark-Server-Token": key, "content-type": "application/json", accept: "application/json" }),
+    body: ({ to, from, subject, text, html }) => ({ From: from, To: to, Subject: subject, TextBody: text, HtmlBody: html })
+  },
+  sendgrid: {
+    url: () => "https://api.sendgrid.com/v3/mail/send",
+    headers: (key) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" }),
+    body: ({ to, from, subject, text, html }) => ({
+      personalizations: [{ to: [{ email: to }] }],
+      from: { email: from },
+      subject,
+      content: [{ type: "text/plain", value: text }, ...(html ? [{ type: "text/html", value: html }] : [])]
+    })
+  }
+};
+
+let sink = null;                       // tests capture here instead of sending
+export function setMailSink(fn) { sink = fn; }
+
+export async function sendMail({ to, subject, text, html }, log) {
+  const message = { to, from: config.mailFrom, subject, text, html };
+  if (sink) { sink(message); return { ok: true, driver: "sink" }; }
+
+  const provider = PROVIDERS[config.mailDriver];
+  if (!provider || !config.mailApiKey) {
+    // The log driver, and the fallback when a provider is named without a key.
+    // Printing the body is the point: it is how a developer completes a reset.
+    (log?.info ? log.info.bind(log) : console.log)(
+      { mail: { to, subject } }, `email (not sent — MAIL_DRIVER=${config.mailDriver}):\n${text}`
+    );
+    return { ok: true, driver: "log" };
+  }
+
+  try {
+    const res = await fetch(provider.url(), {
+      method: "POST",
+      headers: provider.headers(config.mailApiKey),
+      body: JSON.stringify(provider.body(message))
+    });
+    if (!res.ok) {
+      log?.error?.({ status: res.status, body: (await res.text()).slice(0, 300) }, "email provider rejected the message");
+      return { ok: false, driver: config.mailDriver };
+    }
+    return { ok: true, driver: config.mailDriver };
+  } catch (err) {
+    // Network failure. Logged, never surfaced: the caller already told the
+    // user "if that address exists, a link is on its way", and it is better to
+    // be wrong about that than to confirm which addresses are registered.
+    log?.error?.({ err: err.message }, "email could not be sent");
+    return { ok: false, driver: config.mailDriver };
+  }
+}
+
+/* ------------------------------- messages -------------------------------- */
+
+export function passwordResetMessage({ to, name, url, hours }) {
+  const text = [
+    `Hello${name ? " " + name : ""},`,
+    "",
+    "Someone asked to reset the password on your Verda account. If that was you,",
+    "open this link:",
+    "",
+    url,
+    "",
+    `The link stops working in ${hours} hours, and can only be used once.`,
+    "",
+    "If it was not you, nothing has changed and you can ignore this message.",
+    "Your password stays as it is until someone opens that link.",
+    "",
+    "— Verda"
+  ].join("\n");
+  return { to, subject: "Reset your Verda password", text };
+}
+
+export function shareMessage({ to, label, siteName, period, url, expiresOn }) {
+  const text = [
+    `${label || "A Verda user"} has shared a compliance report with you.`,
+    "",
+    `Site:   ${siteName}`,
+    `Period: ${period}`,
+    "",
+    "Open it here — no account or sign-in is needed:",
+    "",
+    url,
+    "",
+    `This link stops working on ${expiresOn}.`,
+    "",
+    "— Verda"
+  ].join("\n");
+  return { to, subject: `Compliance report — ${siteName}, ${period}`, text };
+}

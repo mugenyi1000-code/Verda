@@ -55,11 +55,28 @@ every mail server, and must therefore be the same row here.
 npm test
 ```
 
-19 tests, no database and no docker needed: they run against `pg-mem`, an
-in-process Postgres. **That buys speed at the cost of fidelity** — pg-mem is an
+44 tests, no database and no docker needed: they run against `pg-mem`, an
+in-process Postgres, with photographs going to an in-memory storage driver and
+email into an array. **That buys speed at the cost of fidelity** — pg-mem is an
 emulator. Anything resting on real engine behaviour (concurrency, locking,
 `citext` collation, planner choices) has to be proven against a real server, so
 CI should also run the suite with `DATABASE_URL` pointed at one.
+
+The harness loads **every** migration in filename order, the same files the
+deploy host runs. A suite that loads only the first one stops testing the
+schema the moment a second migration exists.
+
+What the suite is actually for: `tenancy.test.js` tries to reach one
+organisation's data from another through every route, including a structural
+check that no route file writes SQL against a tenant table at all — that is
+`lib/repo.js`'s job, and a route that starts hand-rolling queries is how the
+`WHERE` clause eventually goes missing. `attachments.test.js` proves the bytes
+round-trip, that identical photographs are stored once, that withdrawing one of
+two rows keeps the object, and that a failed insert never leaves an object no
+row accounts for. `shares.test.js` proves a link grants one report and nothing
+beside it. `storage.test.js` checks the SigV4 signature step by step against the
+published algorithm, so a failure names the step rather than only reporting that
+a bucket said no.
 
 ## Connecting the browser app
 
@@ -83,6 +100,10 @@ monitor on a site with no signal must still be able to work.
 | Incidents, risks, actions, training, equipment, sub-contractors, workforce hours | `POST .../records` with the matching `kind`, linked to the site |
 | Removing any of those | the server copy is removed too |
 | Anything entered while the server was unreachable | queued locally, pushed on the next sign-in or from **Credits & Billing → Sync now** |
+| Signing in on a second device | `GET .../sync` pulls the organisation's sites and records down, deletions included, so the register reads the same everywhere |
+| **Keep on the server** on a generated report | `POST .../reports` then `/submit` — an immutable revision — and every photograph uploaded to `POST .../attachments`, tied to that report |
+| **Share link** on a stored report | `POST .../reports/:id/shares` returns one capability URL for a regulator or lender; `#/shared?t=…` renders it read-only with no account |
+| **I have forgotten my password** on the login modal | `POST /api/auth/forgot`; the emailed link opens `#/reset?token=…` |
 | **Draft this section with Claude** in the report builder | `POST .../ai/draft`, debited and audited server-side; the key never reaches the browser |
 | The free screening tool's **Send this screening** | `POST /api/screenings`, so a registered practitioner can pick the lead up |
 | Credit balance in the top bar | the server's figure, not a local count |
@@ -90,7 +111,12 @@ monitor on a site with no signal must still be able to work.
 Local state stays the source of truth while the connection is unreliable: the
 row is saved in the browser first and pushed after, so a failed push is a flag on
 **Credits & Billing**, never an error in the middle of recording an incident.
-Reports and photographs are still browser-only — see the list below.
+
+Two of those routes — `#/shared` and `#/reset` — are not sections of the app.
+They take over the window, hiding the navigation and the top bar, because the
+person opening them arrived from an email and may never have seen Verda before;
+a district officer reading a report should not be looking at somebody else's
+dashboard. Both print cleanly, because a district office will file a paper copy.
 
 `ALLOWED_ORIGINS` on the server must name the origin the app is served from.
 There is no wildcard: credentials travel with these requests, and `*` would let
@@ -132,30 +158,106 @@ content — otherwise an empty draft looks like a successful one.
 Leave `ANTHROPIC_API_KEY` empty and the endpoint returns 503; the browser app
 falls back to the local deterministic template engine in `app/ai.js`.
 
+## Evidence photographs
+
+A site photograph is the evidence. Everything else here is a claim about what
+happened; the photograph is the thing an inspector or a lender's consultant
+actually looks at. `lib/storage.js` has two drivers behind one interface:
+
+- **local** (default) writes under `STORAGE_DIR`. Correct for a single host
+  with a mounted volume, which is how most deployments this size actually run,
+  and it needs no credentials. **Back it up** — it is the archive.
+- **s3** talks to any S3-compatible endpoint: AWS S3, Cloudflare R2, Backblaze
+  B2, MinIO. Signed with SigV4 using node's own crypto, because a 20 MB
+  dependency to PUT a JPEG is not a trade worth making.
+
+Uploads are raw bytes with metadata in the query string, not multipart: a
+browser already holds the bytes as a `Blob`, and wrapping them in a multipart
+envelope only to unwrap them here buys a dependency and a parser for nothing.
+What the caller claims about the file is checked rather than trusted — the
+content type against an allowlist (`image/jpeg|png|webp|heic`, `application/pdf`
+— **not** SVG, which carries script), the extension derived from the type, the
+length measured here, and the key built from the SHA-256 so a caller cannot
+choose where its bytes land.
+
+Keys are `org/<orgId>/<yyyy>/<mm>/<sha256><ext>`: content-addressed inside a
+tenant, so the same photograph uploaded twice is one object, a re-upload after
+a dropped connection costs nothing, and a key cannot be guessed from a record
+id. One object legitimately backs several rows — a photograph of a damaged
+guard rail belongs to the incident, the corrective action and the month's
+report — so withdrawing one row removes the bytes only when nothing else points
+at them.
+
+Bytes are served through the API, never from a public URL: a site photograph
+can show a person, a licence plate or the inside of a plant.
+
+## Sync, both ways
+
+`GET /api/orgs/:orgId/sync?since=<cursor>` answers "what has changed since I
+last looked". The push half on its own was a trap: a consultant who filed a
+month of inspections on a phone and then opened the office desktop saw an empty
+register. **Deleted rows are included**, carrying `deletedAt` — a client that
+only ever hears about live rows can never learn that something was withdrawn,
+so a row deleted in the office would come straight back from the phone's copy
+on its next push. The soft delete therefore bumps `updated_at` as well; without
+that the cursor pages right past it, which is a bug this suite now tests for.
+
+## Share links
+
+The people who most need to read a compliance report are the least likely to
+create an account to do it: a district environment officer, a lender's
+independent consultant, a buyer's audit team. Asking them to sign up is how a
+report ends up as an email attachment instead — unversioned, unlogged and three
+revisions out of date.
+
+So `POST /api/orgs/:orgId/reports/:id/shares` issues a capability URL: one
+link, one report, an expiry, revocable, every open recorded. The token is long,
+random and stored hashed, exactly as a session token is, and it is returned
+exactly once — a user who loses the link issues a new one rather than
+recovering it, which is also what stops a stolen database becoming a set of
+live links. A **draft cannot be shared**: inviting a regulator to read figures
+that are still being typed has no good ending.
+
+A share grants that one report and nothing adjacent to it — not the
+organisation, not another period, not a photograph belonging to a different
+report.
+
+## Email
+
+Verda sends very little: a password reset, a share link, an invitation. That is
+too little to justify an SMTP client, and SMTP from a cloud host is mostly
+blocked anyway, so `lib/mailer.js` posts JSON to whichever transactional
+provider the deployment uses (Resend, Postmark, SendGrid). The `log` driver
+prints the message instead, which is right for development — a reset link in
+the log is a reset link you can use — and is refused in production, where it
+would mean nobody can reset a password.
+
+Nothing in the mailer throws into a request handler. An email that failed to
+send must not turn "we have sent you a link" into a 500, and must not reveal
+whether an address exists.
+
 ## What is deliberately not here yet
 
 Honest list, because a half-built thing described as finished is worse than an
 unbuilt one.
 
-- **Payments.** No Stripe, no subscriptions. The credit ledger is in place and
-  correct, but nothing tops it up except signup. Billing needs real keys, a
-  webhook endpoint and a tax decision, and it is its own piece of work.
-- **File storage.** The `attachments` table holds pointers; nothing writes the
-  bytes yet. Photographs still live in the browser. S3 or R2 plus presigned
-  uploads is the next piece, and it is what makes the evidence archive real.
-- **Reports on the server.** `/reports` and its revision/submit logic are built
-  and tested, but the report builder still keeps generated reports locally,
-  because a report carries its photographs and those have nowhere to go yet.
-- **Pulling back down.** The sync is one-way: the browser pushes. Opening the
-  same account in a second browser shows that browser's local rows, not the
-  server's. A read-back pass belongs with file storage.
-- **Email.** No invitations, no password reset, no verification. `POST
-  /members` therefore requires the person to have signed up already.
+- **Payments.** No Stripe, no Flutterwave, no mobile money. The credit ledger is
+  in place and correct, but nothing tops it up except signup. Billing needs real
+  keys, a webhook endpoint and a tax decision, and it is its own piece of work.
+- **Invitations.** `POST /members` still requires the person to have signed up
+  already. The mailer exists now, so this is a short piece of work rather than a
+  structural one.
+- **Pulling photographs down.** Sync returns records, sites and report
+  metadata. A second device shows the register in full but fetches a
+  photograph only when it is opened; there is no local cache of the images.
 - **Rate limiting beyond the screening endpoint**, and it is per-instance
   in-memory — behind more than one instance each counts its own share.
 - **Refresh-token rotation.** Sessions are opaque and revocable, which is the
   important half; rotation is the other half.
-- **A real integration test against Postgres.** See the note under Tests.
+- **A live S3 round trip.** The signature is checked step by step against the
+  published algorithm, so the signing is provably right, but no test here talks
+  to a real bucket. The local driver is exercised end to end.
+- **A real integration test against Postgres in CI.** See the note under Tests.
 
 ## Deploying
 
