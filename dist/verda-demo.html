@@ -1141,6 +1141,43 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 }
 @media print { .page-header { background: none; color: #000; } .page-header h1, .page-header p { color: #000; } }
 
+/* ---- Safe work, health & environment, quality ---- */
+.entry-form { gap: 14px; }
+.entry-form label { font-size: .86rem; }
+.entry-form input, .entry-form select, .entry-form textarea { min-height: 44px; font-size: 1rem; }
+.entry-form .field-wide { grid-column: 1 / -1; }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.card-top h3 { margin: 0; }
+.checks { border: 0; margin: 0 0 14px; padding: 0; }
+.checks legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; font-weight: 400; }
+.check input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--brand-1); }
+.clash { border: 1px solid var(--warn); border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
+.clash h3, .clash h4 { margin: 0 0 6px; color: var(--warn); }
+.clash ul { margin: 0 0 10px; padding-left: 18px; }
+.attention li > .close-out { display: block; padding: 4px 4px 16px; }
+.jsa-step { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+.jsa-step h4 { margin: 0 0 8px; }
+.jsa-hazard { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.jsa-top { display: flex; align-items: center; gap: 10px; }
+.jsa-top strong { flex: 1; }
+.ncr summary { cursor: pointer; }
+.ncr summary small { display: block; color: var(--muted); margin-top: 4px; }
+.verdicts { list-style: none; margin: 12px 0 0; padding: 0; }
+.verdicts li { margin-top: 8px; }
+.line-chart { max-width: 640px; }
+.line-chart polyline { fill: none; stroke: var(--brand-1); stroke-width: 2; stroke-linejoin: round; }
+.line-chart circle { fill: var(--brand-1); }
+.line-chart circle.bad { fill: var(--chart-critical, #d03b3b); stroke: var(--surface); stroke-width: 2; }
+.ln-limit { stroke: var(--chart-critical, #d03b3b); stroke-width: 1.5; }
+.ln-control { stroke: var(--muted); stroke-dasharray: 5 4; }
+.ln-mean { stroke: var(--muted); }
+.ln-label { font-size: 11px; fill: var(--muted); }
+.calc-find { margin: 14px 0; }
+.calc-find input, .calc-find select { min-height: 44px; }
+.check span { font-size: .95rem; color: var(--text); }
+@media (max-width: 560px) { .ln-label { font-size: 16px; } }
+
 </style>
 
   <header class="topbar">
@@ -1305,6 +1342,7 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
         return call("GET", `/api/orgs/${orgId}/records${qs ? "?" + qs : ""}`);
       },
       create: (orgId, d) => call("POST", `/api/orgs/${orgId}/records`, d),
+      update: (orgId, id, d) => call("PATCH", `/api/orgs/${orgId}/records/${id}`, d),
       remove: (orgId, id) => call("DELETE", `/api/orgs/${orgId}/records/${id}`)
     },
 
@@ -5877,7 +5915,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
 
   // ---- Translations (partial coverage — nav & key UI strings) ------------
   translations: {
-    en: { app_name: "Verda", drill: "Inspector Drill", concerns: "Community Voice", menu: "Menu", tagline: "Environmental, Health & Safety Compliance — Simplified.",
+    en: { app_name: "Verda", safework: "Permits & Safe Work", health: "Health & Environment", quality: "Quality", drill: "Inspector Drill", concerns: "Community Voice", menu: "Menu", tagline: "Environmental, Health & Safety Compliance — Simplified.",
       nav_monitor: "Monitor", nav_manage: "Manage", nav_grow: "Grow", nav_free: "Free tools",
       screening: "Project Screening", monitors: "Find a Monitor", toolbox: "Calculators & Converters",
       dashboard: "Dashboard", reporting: "Verda Reporting", esia: "ESIA Reporting", tor: "Terms of Reference",
@@ -5889,7 +5927,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Credits & Billing", skills: "Skills Advisor",
       resources: "Resources Hub", supplies: "Supplies & Hire", iec: "IEC Materials", solutions: "Solutions",
       login: "Log in", signup: "Free Sign Up", logout: "Log out" },
-    sw: { app_name: "Verda", drill: "Zoezi la Ukaguzi", concerns: "Sauti ya Jamii", menu: "Menyu", tagline: "Uzingatiaji wa Mazingira, Afya na Usalama — Kwa Urahisi.",
+    sw: { app_name: "Verda", safework: "Vibali na Kazi Salama", health: "Afya na Mazingira", quality: "Ubora", drill: "Zoezi la Ukaguzi", concerns: "Sauti ya Jamii", menu: "Menyu", tagline: "Uzingatiaji wa Mazingira, Afya na Usalama — Kwa Urahisi.",
       nav_monitor: "Fuatilia", nav_manage: "Simamia", nav_grow: "Kua", nav_free: "Zana za bure",
       screening: "Uchunguzi wa Mradi", monitors: "Tafuta Mkaguzi", toolbox: "Vikokotoo na Vibadilishaji",
       dashboard: "Dashibodi", reporting: "Ripoti ya Verda", esia: "Ripoti ya ESIA", tor: "Hadidu za Rejea",
@@ -5901,7 +5939,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Mikopo na Malipo", skills: "Mshauri wa Ujuzi",
       resources: "Kituo cha Rasilimali", supplies: "Vifaa na Ukodishaji", iec: "Nyenzo za IEC", solutions: "Suluhisho",
       login: "Ingia", signup: "Jisajili Bure", logout: "Toka" },
-    fr: { app_name: "Verda", drill: "Exercice d'inspection", concerns: "Voix de la communauté", menu: "Menu", tagline: "Conformité Environnementale, Santé & Sécurité — Simplifiée.",
+    fr: { app_name: "Verda", safework: "Permis et travail sûr", health: "Santé et environnement", quality: "Qualité", drill: "Exercice d'inspection", concerns: "Voix de la communauté", menu: "Menu", tagline: "Conformité Environnementale, Santé & Sécurité — Simplifiée.",
       nav_monitor: "Surveiller", nav_manage: "Gérer", nav_grow: "Développer", nav_free: "Outils gratuits",
       screening: "Présélection de projet", monitors: "Trouver un expert", toolbox: "Calculateurs et convertisseurs",
       dashboard: "Tableau de bord", reporting: "Rapport Verda", esia: "Rapport EIES", tor: "Termes de Référence",
@@ -5913,7 +5951,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Crédits et Facturation", skills: "Conseiller en Compétences",
       resources: "Centre de Ressources", supplies: "Fournitures et Location", iec: "Matériel IEC", solutions: "Solutions",
       login: "Connexion", signup: "Inscription Gratuite", logout: "Déconnexion" },
-    pt: { app_name: "Verda", drill: "Simulacro de Inspeção", concerns: "Voz da Comunidade", menu: "Menu", tagline: "Conformidade Ambiental, Saúde e Segurança — Simplificada.",
+    pt: { app_name: "Verda", safework: "Licenças e Trabalho Seguro", health: "Saúde e Ambiente", quality: "Qualidade", drill: "Simulacro de Inspeção", concerns: "Voz da Comunidade", menu: "Menu", tagline: "Conformidade Ambiental, Saúde e Segurança — Simplificada.",
       nav_monitor: "Monitorar", nav_manage: "Gerir", nav_grow: "Crescer", nav_free: "Ferramentas gratuitas",
       screening: "Triagem de Projeto", monitors: "Encontrar um Monitor", toolbox: "Calculadoras e Conversores",
       dashboard: "Painel", reporting: "Relatório Verda", esia: "Relatório AIAS", tor: "Termos de Referência",
@@ -5925,7 +5963,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       credits: "Créditos e Faturação", skills: "Conselheiro de Competências",
       resources: "Centro de Recursos", supplies: "Suprimentos e Aluguer", iec: "Materiais IEC", solutions: "Soluções",
       login: "Entrar", signup: "Inscrição Gratuita", logout: "Sair" },
-    zh: { app_name: "Verda", drill: "检查演练", concerns: "社区之声", menu: "菜单", tagline: "环境、健康与安全合规 — 化繁为简。",
+    zh: { app_name: "Verda", safework: "作业许可与安全", health: "健康与环境", quality: "质量", drill: "检查演练", concerns: "社区之声", menu: "菜单", tagline: "环境、健康与安全合规 — 化繁为简。",
       nav_monitor: "监控", nav_manage: "管理", nav_grow: "拓展", nav_free: "免费工具",
       screening: "项目筛查", monitors: "查找监测机构", toolbox: "计算器与换算器",
       dashboard: "仪表板", reporting: "Verda 报告", esia: "环境社会影响评价报告", tor: "职责范围 (ToR)",
@@ -5960,7 +5998,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
   ],
 
   // ---- Actions (CAPA) ------------------------------------------------------
-  actionSources: ["Incident", "Audit finding", "Inspection", "Risk assessment", "Permit condition", "Community grievance", "Other"],
+  actionSources: ["Incident", "Audit finding", "Inspection", "Risk assessment", "Permit condition", "Community grievance", "Monitoring result", "Quality problem", "Other"],
   actionPriorities: ["Low", "Medium", "High"],
   actionStatuses: ["Open", "In progress", "Closed"],
 
@@ -16918,6 +16956,439 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
 
 </script>
 <script>
+/* Verda EHSQ — the checks and the arithmetic behind the safety, health,
+   environment and quality registers.
+   -----------------------------------------------------------------------
+   Pure functions: nothing here touches the page or the saved state, so every
+   rule can be run against a known answer (tools/check-ehsq.js). Screens live
+   in app.js. */
+const VerdaEHSQ = (() => {
+  "use strict";
+
+  /* A deliberately limited expression evaluator for calculator formulas. Only
+     numbers, the named inputs, arithmetic and the functions below are accepted;
+     anything else is rejected rather than executed. */
+  const FNS = {
+    ceil: Math.ceil, floor: Math.floor, round: Math.round, log10: Math.log10, ln: Math.log, exp: Math.exp,
+    sqrt: Math.sqrt, pow: Math.pow, min: Math.min, max: Math.max, abs: Math.abs,
+    cosd: (deg) => Math.cos(deg * Math.PI / 180), tand: (deg) => Math.tan(deg * Math.PI / 180)
+  };
+  function evalFormula(expr, vars) {
+    if (!/^[\d\s+\-*/().,a-zA-Z_]+$/.test(expr)) return null;
+    const names = [...Object.keys(vars), ...Object.keys(FNS)];
+    const values = [...Object.keys(vars).map(k => Number(vars[k])), ...Object.values(FNS)];
+    try {
+      // eslint-disable-next-line no-new-func
+      const out = Function(...names, `"use strict"; return (${expr});`)(...values);
+      return Number.isFinite(out) ? out : null;
+    } catch (e) { return null; }
+  }
+
+  /* ------------------------------ CALCULATORS ----------------------------
+     inputs:  [key, label, unit, default?]
+     outputs: [label, unit, formula, {limit, good, ok, bad}?] */
+  const calc = (id, group, name, basis, inputs, outputs, note) => ({
+    id, group, name, basis, note,
+    inputs: inputs.map(([key, label, unit, def]) => ({ key, label, unit, ...(def === undefined ? {} : { default: def }) })),
+    outputs: outputs.map(([label, unit, expr, compare], i) => ({ key: "o" + i, label, unit, expr, ...(compare ? { compare } : {}) }))
+  });
+  const lower = (limit, ok, bad) => ({ limit, good: "lower", ok, bad });
+  const higher = (limit, ok, bad) => ({ limit, good: "higher", ok, bad });
+
+  const calculators = [
+    /* ---- Safety ---- */
+    calc("fall-clearance", "Safety", "Fall clearance under a lanyard",
+      "Free space needed below the anchor: lanyard length, plus how far the shock absorber extends, plus the distance from the harness D-ring to the feet, plus a safety margin.",
+      [["lan", "Lanyard length", "m", 2], ["abs1", "Shock absorber extension", "m", 1.75], ["dr", "D-ring to feet", "m", 1.5], ["mar", "Safety margin", "m", 1], ["avail", "Clear height below the anchor", "m"]],
+      [["Clearance needed below the anchor", "m", "lan + abs1 + dr + mar"],
+       ["Clearance to spare", "m", "avail - (lan + abs1 + dr + mar)", higher(0, "Enough clearance", "Not enough: the person would hit the ground")]],
+      "Use the extension printed on the lanyard label. It assumes the anchor does not stretch and there is no swing."),
+    calc("sling-load", "Safety", "Load on each sling leg",
+      "Tension per leg = load ÷ (legs sharing the load × cosine of the leg's angle from vertical). The flatter the sling, the higher the tension.",
+      [["load", "Load weight", "tonnes"], ["legs", "Legs sharing the load", "legs", 2], ["ang", "Leg angle from vertical", "degrees", 45], ["wll", "Working load limit of one leg", "tonnes"]],
+      [["Tension in each leg", "tonnes", "load / (legs * cosd(ang))"],
+       ["Share of the working load limit used", "%", "100 * load / (legs * cosd(ang)) / wll", lower(100, "Within the working load limit", "Overloaded: do not lift")]],
+      "On a rigid load, count only two legs of a four-leg sling as sharing the weight. Above 60° from vertical, do not lift. A lift plan by a competent person still governs."),
+    calc("stopping", "Safety", "Vehicle stopping distance",
+      "Reaction distance plus braking distance: v × t + v² ÷ (2 × g × friction).",
+      [["kmh", "Speed", "km/h"], ["t", "Driver reaction time", "seconds", 1.5], ["mu", "Road friction", "0 to 1", 0.4]],
+      [["Distance covered before braking", "m", "kmh / 3.6 * t"], ["Total stopping distance", "m", "kmh / 3.6 * t + pow(kmh / 3.6, 2) / (2 * 9.81 * mu)"]],
+      "Friction is roughly 0.7 on dry tarmac, 0.4 on wet tarmac or dry gravel and 0.2 or less on wet clay. Level ground is assumed; loaded trucks and downhill grades need more."),
+    calc("ladder", "Safety", "Ladder set-up (4 to 1)",
+      "A leaning ladder is stable at about 75°: one unit out for every four up.",
+      [["ht", "Height of the resting point", "m"]],
+      [["Distance of the feet from the wall", "m", "ht / 4"], ["Ladder length, reaching 1 m past the landing", "m", "sqrt(ht * ht + ht * ht / 16) + 1.03"]],
+      "For short, light work only. Tie the ladder and keep three points of contact."),
+    calc("extinguishers", "Safety", "Fire extinguishers for a floor area",
+      "Number = floor area ÷ area covered by one extinguisher, and never fewer than two.",
+      [["area", "Floor area", "m²"], ["cover", "Area covered by one extinguisher", "m²", 200]],
+      [["Extinguishers needed", "units", "max(2, ceil(area / cover))"]],
+      "200 m² per 13A extinguisher is a common planning figure. Your fire code and the travel distance decide the real number."),
+    calc("incident-cost", "Safety", "What an incident really costs",
+      "Adds the costs that rarely reach the incident report, then divides by your profit margin to show the sales needed to earn it back.",
+      [["med", "Medical and compensation", "money", 0], ["rep", "Repair and replacement", "money", 0], ["hrs", "Hours lost by everyone involved", "hours"], ["rate", "Average labour cost", "money per hour"], ["down", "Production lost while stopped", "money", 0], ["fine", "Fines and legal costs", "money", 0], ["mar", "Profit margin", "%", 10]],
+      [["Total cost", "money", "med + rep + hrs * rate + down + fine"], ["Sales needed to recover it", "money", "(med + rep + hrs * rate + down + fine) / (mar / 100)"]],
+      "Your own figures only. Verda does not apply an 'iceberg' multiplier, because published ratios vary too widely to rely on."),
+    calc("trench", "Safety", "Trench slope set-back",
+      "Horizontal set-back on each side = depth ÷ tangent of the slope angle.",
+      [["dep", "Trench depth", "m"], ["base", "Width at the bottom", "m", 0.8], ["ang", "Safe slope angle", "degrees", 45]],
+      [["Set-back on each side", "m", "dep / tand(ang)"], ["Width at the top", "m", "base + 2 * dep / tand(ang)"]],
+      "OSHA uses 53° for type A soil, 45° for type B and 34° for type C. When in doubt, assume the weakest. Any trench can kill: a competent person must inspect it before entry."),
+
+    /* ---- Occupational health ---- */
+    calc("wbgt-out", "Occupational health", "Heat stress index (WBGT), in the sun",
+      "ISO 7243: 0.7 × natural wet bulb + 0.2 × globe + 0.1 × air temperature.",
+      [["nwb", "Natural wet bulb temperature", "°C"], ["gl", "Globe temperature", "°C"], ["air", "Air temperature", "°C"]],
+      [["WBGT", "°C", "0.7 * nwb + 0.2 * gl + 0.1 * air"]],
+      "As a guide, ACGIH screening for people used to the heat and working continuously is about 28 °C for moderate and 26 °C for heavy work. Lower for new workers. Check your national limit."),
+    calc("wbgt-in", "Occupational health", "Heat stress index (WBGT), indoors or shade",
+      "ISO 7243: 0.7 × natural wet bulb + 0.3 × globe temperature.",
+      [["nwb", "Natural wet bulb temperature", "°C"], ["gl", "Globe temperature", "°C"]],
+      [["WBGT", "°C", "0.7 * nwb + 0.3 * gl"]], "Use the outdoor version whenever the sun reaches the worker."),
+    calc("niosh-lift", "Occupational health", "Manual lifting (NIOSH equation)",
+      "Recommended weight limit = 23 kg reduced for reach, height, travel, twisting, frequency and grip. Lifting index = weight ÷ that limit.",
+      [["kg", "Weight lifted", "kg"], ["hd", "Hands to ankles, horizontal", "cm", 25], ["vh", "Hand height at the start", "cm", 75], ["dt", "Vertical travel", "cm", 25], ["tw", "Twist", "degrees", 0], ["fm", "Frequency factor", "0 to 1", 1], ["cm1", "Grip factor", "0.9 to 1", 1]],
+      [["Recommended weight limit", "kg", "23 * min(1, 25 / max(hd, 25)) * (1 - 0.003 * abs(vh - 75)) * min(1, 0.82 + 4.5 / max(dt, 25)) * (1 - 0.0032 * tw) * fm * cm1"],
+       ["Lifting index", "", "kg / (23 * min(1, 25 / max(hd, 25)) * (1 - 0.003 * abs(vh - 75)) * min(1, 0.82 + 4.5 / max(dt, 25)) * (1 - 0.0032 * tw) * fm * cm1)", lower(1, "Acceptable for most workers", "Redesign the lift")]],
+      "Valid for a reach up to 63 cm, a hand height up to 175 cm and a twist up to 135°. Frequency and grip factors come from the NIOSH tables; 1 means occasional lifts with good handles."),
+    calc("hav", "Occupational health", "Hand-arm vibration, A(8)",
+      "A(8) = vibration level × √(trigger time ÷ 8 hours).",
+      [["a", "Vibration level of the tool", "m/s²"], ["h", "Trigger time a day", "hours"]],
+      [["Daily exposure A(8)", "m/s²", "a * sqrt(h / 8)", lower(2.5, "Below the 2.5 action value", "Above the 2.5 action value")],
+       ["Time until the 5 m/s² limit", "hours", "8 * pow(5 / a, 2)"]],
+      "2.5 and 5 m/s² are the EU and UK action and limit values. Use the maker's in-use figure, not the bench-test figure, where you have it."),
+    calc("noise-add", "Occupational health", "Two noise sources together",
+      "Decibels add on a log scale: 10 × log₁₀(10^(L1/10) + 10^(L2/10)). Two equal sources add 3 dB, not double.",
+      [["l1", "First source", "dB(A)"], ["l2", "Second source", "dB(A)"]],
+      [["Combined level", "dB(A)", "10 * log10(pow(10, l1 / 10) + pow(10, l2 / 10))"]]),
+    calc("noise-distance", "Occupational health", "Noise at a distance",
+      "Outdoors, from a single source: level falls by 20 × log₁₀(distance ratio), or 6 dB each time the distance doubles.",
+      [["l1", "Measured level", "dB(A)"], ["r1", "Distance where measured", "m"], ["r2", "Distance to the neighbour", "m"]],
+      [["Estimated level there", "dB(A)", "l1 - 20 * log10(r2 / r1)"]],
+      "Open ground with no walls, hills or wind. Use it to decide where to measure, not in place of measuring."),
+    calc("hearing", "Occupational health", "Noise under hearing protection (SNR)",
+      "Level at the ear = C-weighted noise − SNR − allowance for imperfect fitting.",
+      [["lc", "Noise level", "dB(C)"], ["snr", "SNR on the packet", "dB"], ["der", "Allowance for real-world fit", "dB", 4]],
+      [["Level at the ear", "dB(A)", "lc - snr + der", lower(85, "Below 85 dB(A)", "Still too loud: choose a higher SNR")]],
+      "Aim for 70 to 80 dB(A) at the ear. Below 70, people cannot hear alarms or vehicles."),
+    calc("twa", "Occupational health", "Average chemical exposure over 8 hours",
+      "Time-weighted average = Σ(concentration × hours) ÷ 8.",
+      [["c1", "Concentration, task 1", "mg/m³"], ["t1", "Time on task 1", "hours"], ["c2", "Concentration, task 2", "mg/m³", 0], ["t2", "Time on task 2", "hours", 0], ["c3", "Concentration, task 3", "mg/m³", 0], ["t3", "Time on task 3", "hours", 0], ["lim", "Exposure limit", "mg/m³"]],
+      [["8-hour average", "mg/m³", "(c1 * t1 + c2 * t2 + c3 * t3) / 8"],
+       ["Share of the limit", "%", "100 * (c1 * t1 + c2 * t2 + c3 * t3) / 8 / lim", lower(100, "Within the limit you entered", "Above the limit you entered")]]),
+    calc("long-shift", "Occupational health", "Exposure limit for a long shift",
+      "Brief and Scala daily adjustment: limit × (8 ÷ h) × ((24 − h) ÷ 16). A longer shift means more exposure and less time to recover.",
+      [["lim", "Limit for an 8-hour day", "any unit"], ["h", "Shift length", "hours", 12]],
+      [["Limit to use for this shift", "same unit", "lim * min(1, 8 / h * (24 - h) / 16)"]]),
+    calc("ppm", "Occupational health", "Gas: ppm to mg/m³",
+      "At 25 °C and normal pressure: mg/m³ = ppm × molecular weight ÷ 24.45.",
+      [["ppm", "Concentration", "ppm"], ["mw", "Molecular weight", "g/mol"]],
+      [["Concentration", "mg/m³", "ppm * mw / 24.45"]], "Molecular weights: CO 28, H₂S 34, SO₂ 64, NO₂ 46, NH₃ 17."),
+    calc("purge", "Occupational health", "Time to ventilate a space",
+      "Air changes an hour = airflow ÷ volume. Purge time = volume ÷ airflow × ln(start ÷ target), assuming perfect mixing.",
+      [["vol", "Volume of the space", "m³"], ["q", "Fresh air supplied", "m³/hour"], ["c0", "Gas level now", "any unit"], ["c1", "Level to reach", "same unit"], ["k", "Mixing safety factor", "1 to 10", 3]],
+      [["Air changes", "per hour", "q / vol"], ["Time to purge", "minutes", "60 * k * vol / q * ln(c0 / c1)"]],
+      "This never replaces a gas test. Test before entry and keep testing while people are inside."),
+    calc("lighting", "Occupational health", "Light fittings for a room",
+      "Lumen method: fittings = light level × area ÷ (lumens per fitting × utilisation × maintenance).",
+      [["lux", "Light level wanted", "lux", 300], ["area", "Floor area", "m²"], ["lum", "Light from one fitting", "lumens"], ["uf", "Utilisation factor", "0 to 1", 0.6], ["mf", "Maintenance factor", "0 to 1", 0.8]],
+      [["Fittings needed", "units", "ceil(lux * area / (lum * uf * mf))"]]),
+
+    /* ---- Environment ---- */
+    calc("pollutant-load", "Environment", "Pollution load from a discharge",
+      "Load = concentration × flow. A diluted discharge can meet its limit and still carry a heavy load.",
+      [["c", "Concentration", "mg/l"], ["q", "Flow", "m³/day"]],
+      [["Load", "kg/day", "c * q / 1000"], ["Load", "tonnes/year", "c * q * 365 / 1000000"]]),
+    calc("river-mix", "Environment", "Effect of a discharge on a river",
+      "Mass balance after full mixing: (river flow × river level + discharge flow × discharge level) ÷ total flow.",
+      [["qr", "River flow", "m³/s"], ["cr", "Level upstream", "mg/l"], ["qe", "Discharge flow", "m³/s"], ["ce", "Level in the discharge", "mg/l"]],
+      [["Level downstream", "mg/l", "(qr * cr + qe * ce) / (qr + qe)"], ["Dilution", "times", "(qr + qe) / qe"]],
+      "Use the dry-season flow: that is when the river has least room to dilute."),
+    calc("removal", "Environment", "Treatment plant efficiency",
+      "Removal = (in − out) ÷ in.",
+      [["cin", "Level coming in", "mg/l"], ["cout", "Level going out", "mg/l"]], [["Removed", "%", "100 * (cin - cout) / cin"]]),
+    calc("pond", "Environment", "Settling pond holding time",
+      "Holding time = volume ÷ inflow. Surface loading = inflow ÷ surface area.",
+      [["vol", "Pond volume, after silt", "m³"], ["q", "Inflow", "m³/hour"], ["area", "Water surface", "m²"]],
+      [["Holding time", "hours", "vol / q"], ["Surface loading", "m/hour", "q / area"]],
+      "Silt takes up volume. If the holding time has halved since construction, it is time to desilt."),
+    calc("runoff", "Environment", "Peak stormwater flow",
+      "Rational method: Q = C × i × A ÷ 360.",
+      [["c", "Runoff coefficient", "0 to 1", 0.6], ["i", "Rain intensity", "mm/hour"], ["ha", "Area draining", "hectares"]],
+      [["Peak flow", "m³/s", "c * i * ha / 360"]],
+      "Coefficient: about 0.9 for paving and roofs, 0.6 for bare compacted ground, 0.2 for grass or forest. For areas under about 80 hectares."),
+    calc("bund", "Environment", "Bund size for tanks and drums",
+      "The bund must hold the greater of 110% of the largest container or 25% of everything stored.",
+      [["big", "Largest container", "litres"], ["all", "Total stored", "litres"], ["len", "Bund length inside", "m"], ["wid", "Bund width inside", "m"]],
+      [["Capacity needed", "litres", "max(1.1 * big, 0.25 * all)"], ["Wall height needed", "m", "max(1.1 * big, 0.25 * all) / 1000 / (len * wid)"]],
+      "110% and 25% are widely used figures; your permit may ask for more. Add height for rainwater, and for the space the tanks themselves take up."),
+    calc("stack-o2", "Environment", "Stack result at reference oxygen",
+      "Corrected = measured × (20.9 − reference O₂) ÷ (20.9 − measured O₂). It stops a plant diluting its way under a limit.",
+      [["c", "Measured level", "mg/Nm³"], ["om", "Measured oxygen", "%"], ["or1", "Reference oxygen", "%", 3]],
+      [["Corrected level", "mg/Nm³", "c * (20.9 - or1) / (20.9 - om)"]]),
+    calc("blast", "Environment", "Blast vibration at the nearest house",
+      "Scaled distance law: PPV = K × (distance ÷ √charge)^−b.",
+      [["d", "Distance to the house", "m"], ["w", "Explosive fired in one delay", "kg"], ["k", "Site constant K", "", 1140], ["b", "Site constant b", "", 1.6], ["lim", "Vibration limit", "mm/s"]],
+      [["Estimated vibration", "mm/s", "k * pow(d / sqrt(w), 0 - b)"], ["Largest charge per delay for the limit", "kg", "pow(d / pow(k / lim, 1 / b), 2)"]],
+      "K 1140 and b 1.6 are average-rock figures. Fit your own from monitored blasts: real sites can differ several times over."),
+    calc("rainwater", "Environment", "Rainwater you could collect",
+      "Yield = roof area × rainfall × collection efficiency.",
+      [["area", "Roof area", "m²"], ["mm", "Rainfall", "mm"], ["eff", "Collected share", "0 to 1", 0.8]], [["Water collected", "m³", "area * mm * eff / 1000"]]),
+    calc("trees", "Environment", "Seedlings for restoration",
+      "Seedlings = area ÷ spacing², increased for the share expected to die.",
+      [["ha", "Area to restore", "hectares"], ["sp", "Spacing between trees", "m", 3], ["surv", "Expected survival", "%", 70]],
+      [["Trees at that spacing", "trees", "ceil(ha * 10000 / (sp * sp))"], ["Seedlings to buy", "seedlings", "ceil(ha * 10000 / (sp * sp) / (surv / 100))"]]),
+
+    /* ---- Quality ---- */
+    calc("dpmo", "Quality", "Defects per million (DPMO)",
+      "DPMO = defects ÷ (units × chances for a defect in each) × 1,000,000.",
+      [["def", "Defects found", "defects"], ["un", "Units checked", "units"], ["opp", "Chances for a defect in each unit", "chances", 1]],
+      [["Defects per million", "DPMO", "def / (un * opp) * 1000000"], ["Defect-free share", "%", "100 * (1 - def / (un * opp))"]]),
+    calc("rolled-yield", "Quality", "Right first time, across steps",
+      "Rolled yield multiplies the first-pass yield of every step. Three steps at 95% give 86%, not 95%.",
+      [["y1", "Step 1 right first time", "%"], ["y2", "Step 2 right first time", "%"], ["y3", "Step 3 right first time", "%", 100], ["y4", "Step 4 right first time", "%", 100]],
+      [["Right first time overall", "%", "100 * y1 / 100 * y2 / 100 * y3 / 100 * y4 / 100"]]),
+    calc("oee", "Quality", "Equipment effectiveness (OEE)",
+      "OEE = availability × performance × quality.",
+      [["plan", "Planned running time", "minutes"], ["down", "Time stopped", "minutes"], ["cyc", "Ideal time per piece", "seconds"], ["made", "Pieces made", "pieces"], ["bad", "Rejected", "pieces", 0]],
+      [["OEE", "%", "100 * (made - bad) * cyc / 60 / plan"], ["Availability", "%", "100 * (plan - down) / plan"], ["Performance", "%", "100 * made * cyc / 60 / (plan - down)"], ["Quality", "%", "100 * (made - bad) / made"]]),
+    calc("sample-size", "Quality", "How many to check",
+      "Sample size for a proportion, corrected for the batch: n = n₀ ÷ (1 + (n₀ − 1) ÷ N), where n₀ = z² × p × (1 − p) ÷ e².",
+      [["lot", "Batch or population size", "items"], ["p", "Expected share", "%", 50], ["e", "Margin of error", "± %", 5], ["z", "Confidence factor", "1.96 for 95%", 1.96]],
+      [["Items to check at random", "items", "ceil(z * z * p * (100 - p) / (e * e) / (1 + (z * z * p * (100 - p) / (e * e) - 1) / lot))"]],
+      "For estimating a rate, such as survey answers or checklist compliance. For accepting a delivery, use the sampling plan named in the contract, such as ISO 2859."),
+    calc("copq", "Quality", "Cost of poor quality",
+      "Failure costs as a share of sales.",
+      [["scrap", "Scrap", "money"], ["rew", "Rework", "money"], ["ret", "Returns and claims", "money", 0], ["sales", "Sales in the same period", "money"]],
+      [["Cost of poor quality", "money", "scrap + rew + ret"], ["Share of sales", "%", "100 * (scrap + rew + ret) / sales"]]),
+    calc("concrete", "Quality", "Concrete strength from cube tests",
+      "Characteristic strength = average − 1.64 × standard deviation: the strength 95% of results should exceed.",
+      [["avg", "Average cube strength", "MPa"], ["sd", "Standard deviation", "MPa"], ["spec", "Strength specified", "MPa"]],
+      [["Characteristic strength", "MPa", "avg - 1.64 * sd"], ["Margin over the specification", "MPa", "avg - 1.64 * sd - spec", higher(0, "Meets the strength you entered", "Below the strength you entered")]],
+      "Needs about 30 results to be meaningful. The contract's own acceptance rule comes first."),
+    calc("compaction", "Quality", "Soil compaction",
+      "Dry density = wet density ÷ (1 + moisture). Compaction = dry density ÷ maximum dry density.",
+      [["wet", "Wet density on site", "kg/m³"], ["w", "Moisture content", "%"], ["mdd", "Maximum dry density from the lab", "kg/m³"], ["spec", "Compaction specified", "%", 95]],
+      [["Dry density", "kg/m³", "wet / (1 + w / 100)"], ["Compaction", "%", "100 * wet / (1 + w / 100) / mdd"], ["Margin over the specification", "percentage points", "100 * wet / (1 + w / 100) / mdd - spec", higher(0, "Passes", "Fails: compact again and retest")]])
+  ];
+
+  /* The range each method is valid in. Outside it a formula still returns a
+     number, and that number is wrong: a sling at 100° works out as slack. */
+  const RANGES = {
+    "sling-load.ang": [0, 60], "sling-load.legs": [1, 4], "stopping.mu": [0.05, 1], "trench.ang": [1, 89], "incident-cost.mar": [0.1, 100],
+    "niosh-lift.hd": [0, 63], "niosh-lift.vh": [0, 175], "niosh-lift.dt": [0, 175], "niosh-lift.tw": [0, 135], "niosh-lift.fm": [0, 1], "niosh-lift.cm1": [0.9, 1],
+    "hav.h": [0, 24], "twa.t1": [0, 24], "twa.t2": [0, 24], "twa.t3": [0, 24], "long-shift.h": [1, 23], "purge.k": [1, 10],
+    "lighting.uf": [0.05, 1], "lighting.mf": [0.05, 1], "runoff.c": [0, 1], "rainwater.eff": [0, 1], "trees.surv": [1, 100],
+    "stack-o2.om": [0, 20], "stack-o2.or1": [0, 20], "rolled-yield.y1": [0, 100], "rolled-yield.y2": [0, 100], "rolled-yield.y3": [0, 100], "rolled-yield.y4": [0, 100],
+    "sample-size.p": [0.1, 99.9], "sample-size.e": [0.1, 50]
+  };
+  Object.entries(RANGES).forEach(([key, [min, max]]) => {
+    const [id, input] = key.split(".");
+    Object.assign(calculators.find(c => c.id === id).inputs.find(i => i.key === input), { min, max });
+  });
+
+  /* ------------------------------ PERMITS --------------------------------
+     Two permits can each be safe and still kill together. Pairs are matched on
+     the start of the permit type's name; "*" is everything else. */
+  const CLASHES = [
+    ["Blasting", "*", "Everyone must be outside the exclusion zone. No other work can continue."],
+    ["Radiography", "*", "Nobody else may be inside the radiation cordon."],
+    ["Hot work", "Line breaking", "Sparks can ignite whatever escapes from the opened line."],
+    ["Hot work", "Confined space", "Heat and fumes use up oxygen and can ignite gas in the space."],
+    ["Hot work", "Hot work", "Two hot jobs share fire watch and extinguishers. Check each has its own."],
+    ["Line breaking", "Confined space", "A release nearby can fill the space while people are inside."],
+    ["Lifting", "Work at height", "People at height can be struck by the load or the hook."],
+    ["Lifting", "Excavation", "Crane loads near the edge can collapse the trench."],
+    ["Lifting", "Vehicle", "Vehicles can enter the drop zone under a load."],
+    ["Excavation", "Vehicle", "Vehicles near the edge can collapse the trench."],
+    ["Excavation", "Confined space", "Exhaust and heavier gases collect in low ground."],
+    ["Excavation", "Electrical", "Digging can hit live cables, or cables believed to be isolated."]
+  ];
+  function clashReason(a, b) {
+    const is = (type, key) => key === "*" || type.startsWith(key);
+    const hit = CLASHES.find(([x, y]) => (is(a, x) && is(b, y)) || (is(b, x) && is(a, y)));
+    return hit ? hit[2] : null;
+  }
+  const overlaps = (a, b) => a.start < b.end && b.start < a.end;
+  function permitClashes(permit, others) {
+    return others.filter(o => o.id !== permit.id && o.status === "Live" && o.client === permit.client && overlaps(permit, o))
+      .map(o => ({ other: o, why: clashReason(permit.type, o.type) })).filter(c => c.why);
+  }
+
+  /* Entry limits: oxygen 19.5–23.5% and flammables under 10% of the lower
+     explosive limit are OSHA 1910.146; CO 35 ppm is the NIOSH limit and H2S
+     10 ppm its ceiling. A blank reading is a failed test, never a pass. */
+  const GAS = [
+    { key: "o2", label: "Oxygen", unit: "%", min: 19.5, max: 23.5 },
+    { key: "lel", label: "Flammable gas", unit: "% LEL", min: 0, max: 9.99 },
+    { key: "h2s", label: "Hydrogen sulphide", unit: "ppm", min: 0, max: 9.99 },
+    { key: "co", label: "Carbon monoxide", unit: "ppm", min: 0, max: 34.99 }
+  ];
+  function gasProblems(r) {
+    return GAS.filter(g => {
+      const v = r[g.key];
+      return v === "" || v === null || v === undefined || !Number.isFinite(Number(v)) || Number(v) < g.min || Number(v) > g.max;
+    }).map(g => {
+      const v = r[g.key];
+      return v === "" || v === null || v === undefined ? `${g.label} has not been tested` : `${g.label} at ${v} ${g.unit} is outside safe limits`;
+    });
+  }
+
+  /* ------------------------------ HAZARDS --------------------------------
+     A task described in ordinary words, matched to the hazard library. */
+  const WORDS = {
+    "Fire & explosion": "weld welding grind grinding cutting torch braze fuel petrol diesel gas flame hot solvent",
+    "Gravity / work at height": "roof ladder scaffold scaffolding height tower platform climb mast ceiling gutter silo",
+    "Geotechnical & ground": "dig digging excavate excavation trench trenching pit slope foundation bench highwall",
+    "Vehicles & mobile plant": "truck drive driving forklift reverse haul loader excavator vehicle tractor motorcycle boda tipper",
+    "Electrical": "electric electrical cable wiring panel generator transformer socket switchgear solar battery",
+    "Chemical": "chemical acid paint painting pesticide spray caustic cyanide mercury cement chlorine lime",
+    "Confined space & atmosphere": "tank manhole sewer silo vessel pit tunnel latrine septic confined",
+    "Ergonomic & manual handling": "carry carrying lift lifting load loading unload sacks bags push pull stacking bricks",
+    "Mechanical": "conveyor crusher machine mixer saw press lathe rotating blade pump belt mill repair maintenance",
+    "Noise & vibration": "drill drilling jackhammer breaker compactor blast generator grinding crusher noise",
+    "Pressure & thermal": "boiler steam compressor pressure cylinder furnace kiln oven hydraulic",
+    "Biological": "waste sewage latrine clinic hospital animal carcass abattoir medical mosquito",
+    "Radiation": "xray radiography gauge radioactive",
+    "Environmental": "spill effluent discharge river wetland dust drain oil",
+    "Community & security": "road village school public community night cash guard"
+  };
+  const words = (s) => String(s || "").toLowerCase().replace(/x-ray/g, "xray").match(/[a-z]{3,}/g) || [];
+  function suggestHazards(task, library, max = 8) {
+    const said = new Set(words(task));
+    if (!said.size) return [];
+    const common = new Set(["and", "the", "for", "with", "from", "into", "work", "working", "using", "use", "site", "new", "area", "near", "are"]);
+    const scored = library.map((row, i) => {
+      const cat = (WORDS[row.category] || "").split(" ").filter(w => said.has(w)).length;
+      const own = new Set(words(row.hazard)); let direct = 0;
+      said.forEach(w => { if (!common.has(w) && w.length > 3 && [...own].some(o => o === w || o.startsWith(w.slice(0, 5)) && w.length > 4)) direct++; });
+      return { row, i, score: cat * 2 + direct * 3 };
+    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
+    // No more than three from one category, so one loud word cannot hide the rest.
+    const seen = {}, out = [];
+    for (const { row } of scored) {
+      if ((seen[row.category] = (seen[row.category] || 0) + 1) > 3) continue;
+      out.push(row);
+      if (out.length === max) break;
+    }
+    return out;
+  }
+
+  /* Which hazard category a permit, a reading or a complaint points at. */
+  const PERMIT_HAZARD = { "Hot work": "Fire & explosion", "Confined": "Confined space & atmosphere", "Work at height": "Gravity / work at height", "Excavation": "Geotechnical & ground", "Electrical": "Electrical", "Lifting": "Mechanical", "Line breaking": "Process & asset integrity", "Radiography": "Radiation", "Blasting": "Noise & vibration", "Vehicle": "Vehicles & mobile plant", "Road": "Vehicles & mobile plant" };
+  const permitHazard = (type) => (Object.entries(PERMIT_HAZARD).find(([k]) => type.startsWith(k)) || [])[1] || null;
+  const mediumHazard = (medium) => /noise|vibration/i.test(medium) ? "Noise & vibration" : /occupational/i.test(medium) ? "Chemical" : "Environmental";
+
+  /* signals: [{category, reason, weight}] → today's talk. With nothing to go on
+     it rotates by day, so a quiet site still hears something different. */
+  function pickTalk(signals, library, dayNumber) {
+    const cats = [...new Set(library.map(h => h.category))];
+    const tally = {};
+    signals.filter(s => cats.includes(s.category)).forEach(s => {
+      const t = tally[s.category] || (tally[s.category] = { category: s.category, weight: 0, reasons: [] });
+      t.weight += s.weight; if (!t.reasons.includes(s.reason)) t.reasons.push(s.reason);
+    });
+    const best = Object.values(tally).sort((a, b) => b.weight - a.weight)[0];
+    const category = best ? best.category : cats[dayNumber % cats.length];
+    const pool = library.filter(h => h.category === category);
+    const from = dayNumber % pool.length;
+    return { category, reasons: best ? best.reasons : [], hazards: [...pool.slice(from), ...pool.slice(0, from)].slice(0, 3) };
+  }
+
+  /* ----------------------------- MONITORING ------------------------------
+     points: [{date, value}] oldest first. A straight line through the last
+     eight results, and only if it genuinely fits, says when a limit would be
+     crossed. */
+  const DAY = 86400000;
+  const outside = (v, lim) => (lim.max !== null && v > lim.max) || (lim.min !== null && v < lim.min);
+  function trend(points, lim) {
+    const last = points[points.length - 1];
+    if (!last) return { state: "none" };
+    if (outside(last.value, lim)) return { state: "over" };
+    const pts = points.slice(-8), n = pts.length;
+    if (n >= 4) {
+      const x = pts.map(p => (Date.parse(p.date) - Date.parse(pts[0].date)) / DAY), y = pts.map(p => p.value);
+      const mx = x.reduce((a, b) => a + b) / n, my = y.reduce((a, b) => a + b) / n;
+      const sxx = x.reduce((s, v) => s + (v - mx) ** 2, 0), syy = y.reduce((s, v) => s + (v - my) ** 2, 0);
+      const sxy = x.reduce((s, v, i) => s + (v - mx) * (y[i] - my), 0);
+      if (sxx > 0 && syy > 0) {
+        const slope = sxy / sxx, r2 = sxy * sxy / (sxx * syy);
+        const target = slope > 0 ? lim.max : lim.min;
+        if (target !== null && r2 >= 0.5) {
+          const days = Math.ceil((target - (my + slope * (x[n - 1] - mx))) / slope);
+          if (days <= 90) return { state: "heading", days: Math.max(0, days), date: new Date(Date.parse(last.date) + Math.max(0, days) * DAY).toISOString().slice(0, 10) };
+        }
+      }
+    }
+    if (lim.max !== null && lim.max > 0 && last.value >= 0.8 * lim.max) return { state: "near" };
+    return { state: "ok" };
+  }
+
+  /* ------------------------------ CHEMICALS ------------------------------ */
+  const CHEM_CLASSES = ["Flammable", "Oxidiser", "Acid", "Alkali", "Cyanide or sulphide", "Water-reactive", "Explosive", "Compressed gas", "Toxic", "Harmful or irritant", "Harmful to the environment", "Not hazardous"];
+  const CHEM_CLASH = [
+    ["Flammable", "Oxidiser", "fire that feeds itself"],
+    ["Acid", "Alkali", "violent heat and spitting"],
+    ["Acid", "Cyanide or sulphide", "deadly gas"],
+    ["Acid", "Oxidiser", "toxic gas or fire"],
+    ["Acid", "Water-reactive", "fire or toxic gas"],
+    ["Water-reactive", "Alkali", "fire or toxic gas, as most alkalis are stored in water"],
+    ["Compressed gas", "Flammable", "cylinders exploding in a fire"]
+  ];
+  function chemClashes(chems) {
+    const out = [];
+    chems.forEach((a, i) => chems.slice(i + 1).forEach(b => {
+      if (a.client !== b.client || String(a.area).trim().toLowerCase() !== String(b.area).trim().toLowerCase()) return;
+      const pair = CHEM_CLASH.find(([x, y]) => (a.hazard === x && b.hazard === y) || (a.hazard === y && b.hazard === x));
+      const boom = a.hazard !== b.hazard && (a.hazard === "Explosive" || b.hazard === "Explosive");
+      if (pair || boom) out.push({ a, b, why: pair ? pair[2] : "explosives must be stored alone" });
+    }));
+    return out;
+  }
+
+  /* ------------------------------- QUALITY -------------------------------
+     Individuals chart: limits at the mean ± 2.66 × the average moving range. */
+  function spc(values, lsl, usl) {
+    const n = values.length;
+    if (n < 5) return null;
+    const mean = values.reduce((a, b) => a + b, 0) / n;
+    const mr = values.slice(1).reduce((s, v, i) => s + Math.abs(v - values[i]), 0) / (n - 1);
+    const sigma = mr / 1.128, ucl = mean + 2.66 * mr, lcl = mean - 2.66 * mr;
+    const flags = new Map();
+    values.forEach((v, i) => { if (v > ucl || v < lcl) flags.set(i, "outside the control limits"); });
+    for (let i = 7; i < n; i++) {
+      const w = values.slice(i - 7, i + 1);
+      if (w.every(v => v > mean) || w.every(v => v < mean)) flags.set(i, flags.get(i) || "eight in a row on one side of the average");
+    }
+    for (let i = 5; i < n; i++) {
+      const d = values.slice(i - 4, i + 1).map((v, j) => v - values[i - 5 + j]);
+      if (d.every(x => x > 0) || d.every(x => x < 0)) flags.set(i, flags.get(i) || "six in a row moving one way");
+    }
+    const has = (x) => x !== null && Number.isFinite(x);
+    const sides = sigma > 0 ? [has(usl) ? (usl - mean) / (3 * sigma) : null, has(lsl) ? (mean - lsl) / (3 * sigma) : null].filter(x => x !== null) : [];
+    return {
+      n, mean, sigma, ucl, lcl, flags,
+      cp: sigma > 0 && has(usl) && has(lsl) ? (usl - lsl) / (6 * sigma) : null,
+      cpk: sides.length ? Math.min(...sides) : null,
+      outOfSpec: values.filter(v => (has(usl) && v > usl) || (has(lsl) && v < lsl)).length
+    };
+  }
+
+  /* Problems that came back: three or more at one site and stage in 90 days. */
+  function repeats(ncrs, todayIso) {
+    const from = new Date(Date.parse(todayIso) - 90 * DAY).toISOString().slice(0, 10), by = {};
+    ncrs.filter(n => n.date >= from).forEach(n => { const k = `${n.client}|${n.stage}`; (by[k] = by[k] || []).push(n); });
+    return Object.values(by).filter(g => g.length >= 3).map(g => ({ client: g[0].client, stage: g[0].stage, count: g.length }));
+  }
+
+  return { evalFormula, calculators, permitClashes, GAS, gasProblems, suggestHazards, permitHazard, mediumHazard, pickTalk, trend, outside, CHEM_CLASSES, chemClashes, spc, repeats };
+})();
+
+if (typeof VERDA_SEED !== "undefined") VERDA_SEED.calculators.push(...VerdaEHSQ.calculators);
+if (typeof module !== "undefined") module.exports = VerdaEHSQ;
+
+</script>
+<script>
 /* Verda AI Assist — drafting engine.
    -----------------------------------------------------------------------
    HONEST NOTE ON HOW THIS WORKS:
@@ -17320,7 +17791,16 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     training: { kind: "training", title: (t) => `${t.person} — ${t.course}`, on: (t) => t.completed },
     equipment: { kind: "equipment", title: (e) => e.assetId || e.id, on: (e) => e.lastInspected },
     subcontractors: { kind: "subcontractor", title: (sc) => sc.name, on: () => null },
-    workforce: { kind: "workforce", title: (w) => `${w.period} — ${w.employer || w.type}`, on: () => null }
+    workforce: { kind: "workforce", title: (w) => `${w.period} — ${w.employer || w.type}`, on: () => null },
+    permits: { kind: "permit", title: (p) => `${p.type}: ${p.work}`, on: (p) => p.start.slice(0, 10) },
+    jsas: { kind: "jsa", title: (j) => j.task, on: (j) => j.date },
+    talks: { kind: "talk", title: (t) => t.topic, on: (t) => t.date },
+    readings: { kind: "reading", title: (r) => `${r.parameter} at ${r.point}`, on: (r) => r.date },
+    healthChecks: { kind: "healthcheck", title: (c) => c.check, on: (c) => c.date },
+    chemicals: { kind: "chemical", title: (c) => c.name, on: () => null },
+    waste: { kind: "waste", title: (w) => w.stream, on: (w) => w.date },
+    ncrs: { kind: "ncr", title: (n) => n.item, on: (n) => n.date },
+    measurements: { kind: "measurement", title: (m) => m.name, on: (m) => m.date }
   };
 
   // The server's site id for a local client name, where one exists.
@@ -17372,10 +17852,29 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     Promise.resolve(push).catch(() => { item.pendingSync = true; save(); });
   }
 
+  /* The same row, changed after it was filed. A row still waiting to be sent
+     carries the change with it; one the server already has is patched. */
+  async function pushUpdate(listName, item) {
+    const def = RECORD_KINDS[listName];
+    if (!syncable() || !def || !item.serverId) return false;
+    const sent = JSON.stringify(item);
+    await api().records.update(state.org.id, item.serverId, {
+      status: item.status || null, severity: item.severity || item.priority || null,
+      occurredOn: def.on(item) || null, title: String(def.title(item) || "").slice(0, 200), payload: item
+    });
+    // Changed again while this was in the air: leave the flag for the next pass.
+    if (JSON.stringify(item) === sent) { delete item.pendingUpdate; save(); }
+    return true;
+  }
+  function queueUpdate(listName, item) {
+    item.pendingUpdate = true;
+    if (syncable() && item.serverId) pushUpdate(listName, item).catch(() => { /* flagged; the next sync retries */ });
+  }
+
   function pendingRows() {
     const out = [];
     if (state.clients) state.clients.forEach(c => { if (!c.serverId) out.push(["clients", c]); });
-    Object.keys(RECORD_KINDS).forEach(k => (state[k] || []).forEach(it => { if (!it.serverId) out.push([k, it]); }));
+    Object.keys(RECORD_KINDS).forEach(k => (state[k] || []).forEach(it => { if (!it.serverId || it.pendingUpdate) out.push([k, it]); }));
     return out;
   }
 
@@ -17387,7 +17886,8 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     let pushed = 0, failed = 0, reason = "";
     for (const [listName, item] of rows) {
       try {
-        if (listName === "clients") await pushClient(item); else await pushRecord(listName, item);
+        if (listName === "clients") await pushClient(item);
+        else { await pushRecord(listName, item); if (item.pendingUpdate) await pushUpdate(listName, item); }
         pushed++;
       } catch (err) {
         item.pendingSync = true;
@@ -17433,6 +17933,8 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       return null;
     }
     const mapped = toLocal(serverRow);
+    // A change made here that has not been sent yet is newer than the copy below.
+    if (i >= 0 && list[i].pendingUpdate) return null;
     if (i >= 0) {
       // Keep the local id: the rest of the app addresses rows by it.
       Object.assign(list[i], mapped, { serverId: serverRow.id });
@@ -17478,7 +17980,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
              device as on the first. The columns beside it are what the server
              indexes on, and they win where they disagree. */
           const base = (row.payload && typeof row.payload === "object") ? { ...row.payload } : {};
-          delete base.id; delete base.serverId; delete base.pendingSync;
+          delete base.id; delete base.serverId; delete base.pendingSync; delete base.pendingUpdate;
           if (row.occurredOn) base.date = base.date || row.occurredOn;
           if (row.siteId) base.client = clientNameFor(row.siteId) || base.client;
           return base;
@@ -17696,6 +18198,9 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       risks: [],
       actions: [],
       training: [],
+      permits: [], jsas: [], talks: [],                       // permits & safe work
+      readings: [], healthChecks: [], chemicals: [], waste: [], // health & environment
+      ncrs: [], measurements: [],                             // quality
       monitors: [],           // practitioners and firms, with the capacities they registered
       screening: null,        // the free screening tool's working answers
       drill: null,            // the inspector drill in progress, or its result
@@ -17710,7 +18215,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
   // Saved states from before these registers existed must not crash on load.
   if (!state.ui || typeof state.ui !== "object") state.ui = {};
   if (!state.docs || typeof state.docs !== "object") state.docs = {};
-  ["subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
+  ["permits", "jsas", "talks", "readings", "healthChecks", "chemicals", "waste", "ncrs", "measurements", "subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
 
   function load() {
     try {
@@ -17728,6 +18233,12 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
 
   /* ---------------------------- ICONS (inline SVG, no external deps) ---------------------------- */
   const ICON_PATHS = {
+    // a hard hat
+    safework: '<path d="M4 16.5a8 8 0 0 1 16 0"/><path d="M2.5 16.5h19v2.5h-19z"/><path d="M9.8 9V5.5h4.4V9M9.8 5.5v6M14.2 5.5v6"/>',
+    // a pulse over a leaf
+    health: '<path d="M20 4c-9 0-15 3.5-15 10.5 0 1.7.5 3.2 1.3 4.5C15 19 20 14 20 4Z"/><path d="M3.5 21.5C6 16.5 9.5 12.5 14 10"/>',
+    // a rosette
+    quality: '<circle cx="12" cy="9" r="6"/><path d="m9.5 9 1.8 1.8L14.7 7.5"/><path d="M8.5 14.2 7 21.5l5-2.5 5 2.5-1.5-7.3"/>',
     drill: '<path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8 7.5 10 4.4-2 7.5-5.4 7.5-10v-6L12 2.5Z"/><path d="M12 8v4.5l3 1.8"/>',
     concerns: '<path d="M4 4.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8.5L7 20.5v-4H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M8 9h8M8 12.5h5"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -17990,6 +18501,9 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     { id: "audits", group: "monitor", label: () => T().audits, render: renderAudits },
     { id: "inspections", group: "monitor", label: () => T().inspections, render: renderInspections },
     { id: "records", group: "monitor", label: () => T().records, render: renderRecords },
+    { id: "safework", group: "monitor", label: () => T().safework, render: renderSafeWork },
+    { id: "health", group: "monitor", label: () => T().health, render: renderHealth },
+    { id: "quality", group: "monitor", label: () => T().quality, render: renderQuality },
     { id: "drill", group: "monitor", label: () => T().drill, render: renderDrill },
     { id: "concerns", group: "monitor", label: () => T().concerns, render: renderConcerns },
     { id: "maps", group: "monitor", label: () => T().maps, render: renderMaps },
@@ -18064,10 +18578,10 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
   /* Which photograph heads which section (app/img). */
   const SECTION_PHOTO = Object.fromEntries(Object.entries({
     quarry: "risk maps solutions screening esia reporting",
-    inspector: "drill audits inspections incidents monitors actions checklists clients",
+    inspector: "safework drill audits inspections incidents monitors actions checklists clients",
     community: "concerns resources iec",
-    water: "toolbox records tor analytics",
-    factory: "training workflows skills supplies documents credits revenue plans"
+    water: "health toolbox records tor analytics",
+    factory: "quality training workflows skills supplies documents credits revenue plans"
   }).flatMap(([photo, ids]) => ids.split(" ").map(id => [id, photo])));
 
   /* Give every module page a photograph without touching 20 render functions:
@@ -18500,6 +19014,18 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     });
     latest.forEach(t => add("Training", "training", `${t.person} — ${t.course}`, t.client, t.expires));
     state.subcontractors.forEach(s => add("Insurance", "clients", `${s.name} — insurance`, s.client, s.insurance));
+    state.permits.filter(p => p.status === "Live").forEach(p =>
+      add("Permit to work", "safework", p.end < nowLocal() ? `${p.type}: expired and not closed` : `${p.type}: close out`, p.client, p.end.slice(0, 10)));
+    latestChecks().forEach(c => add("Health check", "health?tab=checks", `${c.person} — ${c.check}`, c.client, c.next));
+    state.chemicals.filter(c => c.sds).forEach(c => add("Safety data sheet", "health?tab=chemicals", `${c.name} — ask for a new sheet`, c.client, addMonths(c.sds, 60)));
+    state.waste.filter(w => isHazWaste(w) && !w.certificate).forEach(w =>
+      add("Waste", "health?tab=waste", `${w.stream} — disposal certificate missing`, w.client, addDays(w.date, 30)));
+    readingSeries().forEach(s => {
+      if (s.trend.state === "heading") add("Monitoring", "health", `${s.parameter} at ${s.point} is heading for its limit`, s.client, s.trend.date);
+      if (s.trend.state === "over") add("Monitoring", "health", `${s.parameter} at ${s.point} is outside its limit`, s.client, s.last.date);
+    });
+    state.ncrs.filter(n => n.status !== "Closed" && !n.cause).forEach(n =>
+      add("Quality", "quality", `${n.item} — find the cause`, n.client, addDays(n.date, 14)));
     concernRows().filter(c => c.status !== "resolved").forEach(c =>
       add("Community", "concerns", c.status === "new" ? "Concern waiting to be acknowledged" : "Concern waiting for an answer",
         c.site, addDays(c.createdAt, c.status === "new" ? 7 : 30)));
@@ -18940,7 +19466,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
             <div class="free-card-icon">${icon("toolbox")}</div>
             <span class="badge badge-good">Free</span>
             <h3>Run the numbers</h3>
-            <p>${S.calculators.length} environmental, forestry and HSE calculators and ${S.converters.length}
+            <p>${S.calculators.length} safety, health, environment and quality calculators and ${S.converters.length}
               unit converters. Every factor is shown, editable, and states where its basis comes from.</p>
             <div class="free-card-go">Open the toolbox →</div>
           </a>
@@ -21301,21 +21827,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
     return { label: `Valid — ${days}d`, status: "good", days };
   }
 
-  // A tiny, deliberately limited expression evaluator for calculator formulas.
-  // Only numbers, the named inputs, arithmetic, ceil/floor/log10/sqrt/min/max
-  // are accepted — anything else is rejected rather than executed.
-  function evalFormula(expr, vars) {
-    const allowed = /^[\d\s+\-*/().,a-zA-Z_]+$/;
-    if (!allowed.test(expr)) return null;
-    const fns = { ceil: Math.ceil, floor: Math.floor, round: Math.round, log10: Math.log10, sqrt: Math.sqrt, min: Math.min, max: Math.max, abs: Math.abs };
-    const names = Object.keys(vars).concat(Object.keys(fns));
-    const values = Object.keys(vars).map(k => Number(vars[k])).concat(Object.keys(fns).map(k => fns[k]));
-    try {
-      // eslint-disable-next-line no-new-func
-      const out = Function(...names, `"use strict"; return (${expr});`)(...values);
-      return Number.isFinite(out) ? out : null;
-    } catch (e) { return null; }
-  }
+  const evalFormula = VerdaEHSQ.evalFormula;
 
   // Whole numbers print whole — "18 toilets", not "18.0 toilets".
   //
@@ -23353,7 +23865,12 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         <p class="small">Where a factor depends on your permit, your grid or your national regulation, Verda asks you for it
           rather than supplying a default that would look authoritative and be wrong.</p>
       </div>
-      ${groups.map(g => `
+      <div class="form-row calc-find">
+        <label>Find a calculator<input type="search" data-find placeholder="e.g. noise, sling, compaction" /></label>
+        <label>Topic<select data-topic><option value="">All ${S.calculators.length} calculators</option>${groups.map(g => `<option>${esc(g)}</option>`).join("")}</select></label>
+      </div>
+      <p class="muted" data-none hidden>No calculator matches that. Try a shorter word.</p>
+      ${groups.map(g => `<div data-group="${esc(g)}">
         <h3 class="calc-group">${esc(g)}</h3>
         ${S.calculators.filter(c => c.group === g).map(c => `
           <div class="card calc-card" data-calc="${esc(c.id)}">
@@ -23372,7 +23889,27 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
             </div>
             <div class="calc-out" data-out></div>
             ${c.note ? `<p class="muted small calc-note">${esc(c.note)}</p>` : ""}
-          </div>`).join("")}`).join("")}`;
+          </div>`).join("")}</div>`).join("")}`;
+
+    const find = panel.querySelector("[data-find]"), topic = panel.querySelector("[data-topic]");
+    const filter = () => {
+      const said = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let any = false;
+      panel.querySelectorAll("[data-group]").forEach(box => {
+        let shown = 0;
+        box.querySelectorAll("[data-calc]").forEach(el => {
+          const c = S.calculators.find(x => x.id === el.dataset.calc);
+          const text = `${c.name} ${c.group} ${c.basis} ${c.inputs.map(i => i.label).join(" ")}`.toLowerCase();
+          el.hidden = !((!topic.value || c.group === topic.value) && said.every(w => text.includes(w)));
+          if (!el.hidden) shown++;
+        });
+        box.hidden = !shown;
+        any = any || !!shown;
+      });
+      panel.querySelector("[data-none]").hidden = any;
+    };
+    find.addEventListener("input", filter);
+    topic.addEventListener("change", filter);
 
     S.calculators.forEach(c => {
       const card = panel.querySelector(`[data-calc="${c.id}"]`);
@@ -23396,6 +23933,12 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         // A negative quantity, headcount or duration is not a small number —
         // it is a typo. Computing from it produces a confident wrong answer,
         // which is the worst thing a compliance calculator can do.
+        const outOfRange = c.inputs.find(inp => vars[inp.key] < inp.min || vars[inp.key] > inp.max);
+        if (outOfRange) {
+          card.querySelector("[data-out]").innerHTML =
+            `<p class="calc-invalid">${esc(outOfRange.label)} must be between ${outOfRange.min} and ${outOfRange.max}. This method does not hold outside that range.</p>`;
+          return;
+        }
         const negative = c.inputs.filter(inp => vars[inp.key] < 0);
         if (negative.length) {
           card.querySelector("[data-out]").innerHTML =
@@ -23407,7 +23950,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
           let badge = "";
           if (o.compare && o.compare.limit !== undefined && v !== null) {
             const over = o.compare.good === "lower" ? v > o.compare.limit : v < o.compare.limit;
-            badge = statusBadge(over ? "Above the limit you entered" : "Within the limit you entered", over ? "critical" : "good");
+            badge = statusBadge(over ? esc(o.compare.bad || "Above the limit you entered") : esc(o.compare.ok || "Within the limit you entered"), over ? "critical" : "good");
           }
           return `<div class="calc-result">
             <span class="calc-figure">${fmtNum(v)}</span>
@@ -23594,7 +24137,7 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         <div class="page-header">
           <div class="page-header-text">
             <h1>${T().toolbox}</h1>
-            <p class="muted">Free, no account. ${S.calculators.length} environmental, forestry and HSE calculators and
+            <p class="muted">Free, no account. ${S.calculators.length} safety, health, environment and quality calculators and
               ${S.converters.length} unit converters — the arithmetic a site officer does on the back of an envelope, done
               consistently and with its basis on screen.</p>
           </div>
@@ -23676,6 +24219,760 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
         ? `<div class="grid grid-2">${results.map(r => card(r.suggest, `<p>${r.why}</p><p class="muted small">Matched: ${r.matched.join(", ")}</p>`)).join("")}</div>`
         : `<p class="muted">No strong matches yet — add more detail about the topics you work on.</p>`;
     });
+  }
+
+  /* ============= SAFE WORK · HEALTH & ENVIRONMENT · QUALITY ===============
+     The rules (what clashes, what trends, what counts as stable) are in
+     ehsq.js, where they are tested. This is only the screens. */
+
+  // The user's own clock, in the shape a datetime-local input uses.
+  const localTime = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const nowLocal = (hours) => localTime(Date.now() + (hours || 0) * 3600000);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+
+  /* One form builder for every register here.
+     f: {k, label, type, options, value, req, ph, min} */
+  function fieldHtml(f) {
+    const attr = `data-f="${f.k}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ""}`;
+    // `choose` is for answers that must be given, never assumed: "fit", "recycled".
+    const opts = () => (f.choose ? `<option value="">Choose</option>` : "") + f.options.map(o => {
+      const [v, label] = Array.isArray(o) ? o : [o, o];
+      return `<option value="${esc(v)}" ${String(v) === String(f.value) ? "selected" : ""}>${esc(label)}</option>`;
+    }).join("");
+    const input = f.type === "site" ? `<select ${attr}>${clientOptions()}</select>`
+      : f.type === "select" ? `<select ${attr}>${opts()}</select>`
+      : f.type === "area" ? `<textarea ${attr} rows="${f.rows || 2}">${esc(f.value || "")}</textarea>`
+      : `<input ${attr} type="${f.type || "text"}" ${f.type === "number" ? `step="any"` : ""} value="${esc(f.value === undefined ? "" : String(f.value))}" />`;
+    return `<label ${f.type === "area" ? `class="field-wide"` : ""}>${esc(f.label)}${f.req ? "" : ` <span class="muted">(optional)</span>`}${input}</label>`;
+  }
+  const formHtml = (fields) => `<div class="field-grid entry-form">${fields.map(fieldHtml).join("")}</div><p class="calc-invalid" role="alert" data-error hidden></p>`;
+
+  function formError(root, message, el) {
+    const box = root.querySelector("[data-error]");
+    box.textContent = message || "";
+    box.hidden = !message;
+    if (message && el) el.focus();
+    return null;
+  }
+  // The values, or null after saying what is missing.
+  function readForm(root, fields) {
+    const out = {};
+    for (const f of fields) {
+      const el = root.querySelector(`[data-f="${f.k}"]`), raw = el.value.trim();
+      if (f.type === "site" && !raw) return formError(root, "Add a site on the Clients page first. Every record belongs to a site.", el);
+      if (f.req && !raw) return formError(root, `Fill in "${f.label}".`, el);
+      if (f.type === "number" && raw && !Number.isFinite(Number(raw))) return formError(root, `"${f.label}" must be a number.`, el);
+      if (f.type === "number" && raw && f.min !== undefined && Number(raw) < f.min) return formError(root, `"${f.label}" cannot be less than ${f.min}.`, el);
+      out[f.k] = f.type === "number" ? (raw === "" ? null : Number(raw)) : raw;
+      if (f.type === "site") setCurrentClient(raw);
+    }
+    formError(root, "");
+    return out;
+  }
+  function addRow(list, row) {
+    state[list].push(row);
+    queuePush(list, row);
+    save();
+    return row;
+  }
+  function raiseAction(title, source, client, due, priority, extra) {
+    return addRow("actions", { id: uid("act"), title, source, client, owner: "", due, priority, status: "Open", created: today(), ...extra });
+  }
+
+  function downloadCsv(filename, columns, rows) {
+    // A leading = + - @ would run as a formula when a spreadsheet opens the file.
+    const cell = (v) => { const s = String(v ?? ""); return `"${(typeof v === "string" && /^[=+\-@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
+    return saveFile(filename, "\ufeff" + [columns.map(c => cell(c[0])), ...rows.map(r => columns.map(c => cell(c[1](r))))].map(r => r.join(",")).join("\r\n"), "text/csv");
+  }
+
+  /* A register: rows, a download and a way to remove a mistake. */
+  function registerTable(box, { list, title, columns, empty, label, rowClass, after }) {
+    const rows = state[list].slice().reverse();
+    box.innerHTML = `<div class="card"><div class="card-top"><h3>${esc(title)}</h3>
+        ${rows.length ? `<button class="btn btn-sm" data-csv>Download list</button>` : ""}</div>
+      ${rows.length ? `<div class="table-scroll"><table class="table"><thead><tr>${columns.map(c => `<th>${esc(c[0])}</th>`).join("")}<th></th></tr></thead>
+        <tbody>${rows.map(r => `<tr data-vdel-id="${esc(r.id)}" class="${rowClass ? rowClass(r) : ""}">${columns.map(c => `<td>${c[2] ? c[2](r) : esc(String(c[1](r) ?? "")) || "—"}</td>`).join("")}
+          <td class="row-actions">${removeBtn(label(r))}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="muted">${esc(empty)}</p>`}</div>`;
+    const csv = box.querySelector("[data-csv]");
+    if (csv) csv.addEventListener("click", () => downloadCsv(`Verda-${list}-${today()}.csv`, columns, state[list]));
+    wireRemove(box, list, r => `"${label(r)}"`, after);
+  }
+
+  /* Tabs that can be linked to: #/health?tab=waste */
+  function tabbedSection(main, section, title, lead, tabs) {
+    const asked = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
+    const first = tabs.find(t => t.id === asked) || tabs[0];
+    main.appendChild(h(`<section><div class="page-header"><div class="page-header-text"><h1>${esc(title)}</h1><p class="muted">${esc(lead)}</p></div></div>
+      ${state.clients.length ? "" : `<div class="card notice-card"><h3>Add your first site</h3><p>Records here belong to a site, so Verda needs one before it can save anything.</p><a class="btn btn-primary" href="#/clients">Add a site</a></div>`}
+      <div class="tabs">${tabs.map(t => `<button class="tab-btn ${t === first ? "active" : ""}" data-tab="${t.id}">${esc(t.label)}</button>`).join("")}</div>
+      <div data-panel></div></section>`));
+    const panel = main.querySelector("[data-panel]");
+    main.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => {
+      main.querySelectorAll(".tab-btn").forEach(x => x.classList.toggle("active", x === b));
+      // Keeps the link right without re-running the router. An embedded preview
+      // may refuse, and the tab still has to open.
+      try { history.replaceState(null, "", `#/${section}?tab=${b.dataset.tab}`); } catch (err) { /* the old link stays */ }
+      panel.innerHTML = "";
+      tabs.find(t => t.id === b.dataset.tab).render(panel);
+    }));
+    first.render(panel);
+  }
+
+  /* ---- Safe work ---- */
+  function renderSafeWork(main) {
+    tabbedSection(main, "safework", T().safework, "Check the danger before the work starts: permits that catch clashing jobs, step-by-step job safety, and a talk for this morning's crew.", [
+      { id: "permits", label: "Permits to work", render: permitsPanel },
+      { id: "jsa", label: "Job safety analysis", render: jsaPanel },
+      { id: "talk", label: "Toolbox talk", render: talkPanel }
+    ]);
+  }
+
+  function permitBadge(p) {
+    if (p.status === "Closed") return statusBadge("Closed", "neutral");
+    const now = nowLocal(), mins = (iso) => Math.round((new Date(iso) - new Date(now)) / 60000);
+    const span = (m) => m >= 2880 ? plural(Math.floor(m / 1440), "day") : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+    if (p.end <= now) return statusBadge("Expired, not closed", "critical");
+    if (p.start > now) return statusBadge(`Starts in ${span(mins(p.start))}`, "neutral");
+    return statusBadge(`Live, ${span(mins(p.end))} left`, mins(p.end) <= 60 ? "warning" : "good");
+  }
+
+  function permitsPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "type", label: "Kind of work", type: "select", options: S.permitToWorkTypes.map(t => t.type), req: true },
+      { k: "place", label: "Exact place", req: true, ph: "e.g. Crusher house, level 2" },
+      { k: "holder", label: "Person in charge of the work", req: true },
+      { k: "issuer", label: "Person issuing the permit", req: true },
+      { k: "crew", label: "People in the crew", type: "number", min: 1 },
+      { k: "start", label: "Starts", type: "datetime-local", value: nowLocal(), req: true },
+      { k: "end", label: "Ends", type: "datetime-local", value: nowLocal(8), req: true },
+      { k: "work", label: "What will be done", type: "area", req: true, ph: "e.g. Weld a new bracket on the feed chute" }
+    ];
+    panel.innerHTML = `<div data-live></div>
+      <div class="card" data-form><h3>Issue a permit</h3>${formHtml(fields)}
+        <fieldset class="checks" data-controls></fieldset><div data-gas></div><div data-clash aria-live="polite"></div>
+        <button class="btn btn-primary" data-issue>Issue permit</button></div>
+      <div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    form.querySelector("[data-issue]").before(form.querySelector("[data-error]"));
+    const kind = () => S.permitToWorkTypes.find(t => t.type === get("type").value);
+    const needsGas = () => kind().type.startsWith("Confined");
+    const draft = () => ({ id: "", type: kind().type, client: get("client").value, start: get("start").value, end: get("end").value });
+
+    function drawControls() {
+      const items = [...kind().key.split(/;\s*/), "Everyone in the crew has been briefed", "The emergency plan and first aid are ready"];
+      form.querySelector("[data-controls]").innerHTML = `<legend>Confirm each one on the spot, not from the office</legend>
+        ${items.map(t => `<label class="check"><input type="checkbox" value="${esc(t)}" /><span>${esc(t.charAt(0).toUpperCase() + t.slice(1))}</span></label>`).join("")}`;
+      form.querySelector("[data-gas]").innerHTML = needsGas() ? `<h4>Gas test before entry</h4><div class="field-grid entry-form">${E.GAS.map(g => `
+        <label>${esc(g.label)} (${esc(g.unit)})<input type="number" step="any" data-g="${g.key}" /></label>`).join("")}</div>
+        <p class="muted small">Oxygen must be 19.5 to 23.5%. Flammable gas must be below 10% LEL, hydrogen sulphide below 10 ppm and carbon monoxide below 35 ppm. Keep testing while people are inside.</p>` : "";
+    }
+    function drawClash() {
+      const hits = E.permitClashes(draft(), state.permits), box = form.querySelector("[data-clash]");
+      const typed = (box.querySelector("textarea") || {}).value || "";
+      box.innerHTML = hits.length ? `<div class="clash"><h4>${plural(hits.length, "clash", "clashes")} with work already permitted</h4>
+        <ul>${hits.map(c => `<li><strong>${esc(c.other.type)}</strong> at ${esc(c.other.place)}, held by ${esc(c.other.holder)}. ${esc(c.why)}</li>`).join("")}</ul>
+        <label>How will the two jobs be kept safe from each other?<textarea rows="2">${esc(typed)}</textarea></label></div>` : "";
+    }
+    ["client", "type", "start", "end"].forEach(k => get(k).addEventListener("change", () => { if (k === "type") drawControls(); drawClash(); }));
+
+    function printPermit(p) {
+      downloadHtml(`Permit-${p.ref}.html`, `<h1>Permit to work ${esc(p.ref)}</h1><table class="kv-table">${[
+        ["Kind of work", p.type], ["Site", p.client], ["Place", p.place], ["Work", p.work], ["In charge", p.holder], ["Issued by", p.issuer], ["Crew", p.crew || ""],
+        ["From", p.start.replace("T", " ")], ["Until", p.end.replace("T", " ")], ["Status", p.status], ...(p.gas ? [["Gas test", E.GAS.map(g => `${g.label} ${p.gas[g.key]} ${g.unit}`).join(", ")]] : []),
+        ...(p.coordination ? [["Working beside other jobs", p.coordination]] : []), ...(p.closed ? [["Closed", `${p.closed.replace("T", " ")} by ${p.closedBy}`]] : [])
+      ].map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(String(b))}</td></tr>`).join("")}</table>
+      <h3>Confirmed before the start</h3><ul>${p.controls.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+      <table><thead><tr><th>Crew member</th><th>Signature on</th><th>Signature off</th></tr></thead><tbody>${`<tr><td>&nbsp;</td><td></td><td></td></tr>`.repeat(Math.min(20, Math.max(4, p.crew || 0)))}</tbody></table>`);
+    }
+
+    function refresh() {
+      const open = state.permits.filter(p => p.status === "Live").sort((a, b) => a.end < b.end ? -1 : 1);
+      const live = panel.querySelector("[data-live]");
+      live.innerHTML = open.length ? `<div class="card"><h3>Open permits</h3><ul class="attention">${open.map(p => {
+        const n = E.permitClashes(p, state.permits).length;
+        return `<li><div><span class="tag">${esc(p.type)}</span><span class="attention-what">${esc(p.work)}<small>${esc(p.place)}, ${esc(p.client)}. In charge: ${esc(p.holder)}</small></span>
+          ${n ? statusBadge("Clash managed", "warning") : ""}${permitBadge(p)}
+          <button class="btn btn-sm" data-print="${esc(p.id)}">Print</button><button class="btn btn-sm btn-primary" data-close="${esc(p.id)}">Close out</button></div></li>`; }).join("")}</ul></div>` : "";
+      live.querySelectorAll("[data-print]").forEach(b => b.addEventListener("click", () => printPermit(state.permits.find(p => p.id === b.dataset.print))));
+      live.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => {
+        const p = state.permits.find(x => x.id === b.dataset.close), row = b.closest("li");
+        if (row.querySelector(".close-out")) return;
+        const box = h(`<div class="close-out"><label class="check"><input type="checkbox" /><span>Work has stopped, and all people and tools are out</span></label>
+          <label class="check"><input type="checkbox" /><span>Guards, isolations and the area are back to normal</span></label>
+          <label>Closed by<input type="text" value="${esc(p.holder)}" /></label><button class="btn btn-sm btn-primary">Confirm close out</button><p class="calc-invalid" role="alert" data-error hidden></p></div>`);
+        box.querySelector("button").addEventListener("click", () => {
+          const who = box.querySelector("input[type=text]").value.trim();
+          if (![...box.querySelectorAll("[type=checkbox]")].every(c => c.checked) || !who) return formError(box, "Tick both checks and say who is closing it.");
+          Object.assign(p, { status: "Closed", closed: nowLocal(), closedBy: who });
+          queueUpdate("permits", p); save(); refresh(); drawClash();
+        });
+        row.appendChild(box);
+      }));
+      registerTable(panel.querySelector("[data-list]"), {
+        list: "permits", title: "Permit register", empty: "No permits yet. Issue the first one above.", label: p => p.ref, after: refresh,
+        columns: [["Number", p => p.ref], ["Kind of work", p => p.type], ["Work", p => p.work], ["Site", p => p.client], ["In charge", p => p.holder],
+          ["From", p => p.start.replace("T", " ")], ["Until", p => p.end.replace("T", " ")], ["Status", p => p.status, permitBadge]]
+      });
+    }
+
+    form.querySelector("[data-issue]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      if (v.end <= v.start) return formError(form, "The permit must end after it starts.", get("end"));
+      if (v.end <= nowLocal()) return formError(form, "That end time has already passed.", get("end"));
+      const hours = (new Date(v.end) - new Date(v.start)) / 3600000;
+      if (kind().validity === "Shift" && hours > 12) return formError(form, `A ${kind().type.toLowerCase()} permit covers one shift, 12 hours at most. Issue a new one for the next shift.`, get("end"));
+      const boxes = [...form.querySelectorAll("[data-controls] input")], open = boxes.find(b => !b.checked);
+      if (open) return formError(form, "Every control must be confirmed before a permit can be issued.", open);
+      let gas = null;
+      if (needsGas()) {
+        gas = Object.fromEntries(E.GAS.map(g => [g.key, form.querySelector(`[data-g="${g.key}"]`).value]));
+        const bad = E.gasProblems(gas);
+        if (bad.length) return formError(form, `Nobody may enter. ${bad.join(". ")}.`, form.querySelector("[data-g]"));
+      }
+      drawClash();
+      const note = form.querySelector("[data-clash] textarea");
+      if (note && !note.value.trim()) return formError(form, "This job clashes with another. Say how both will be kept safe, or change the time.", note);
+      const ref = `PTW-${today().replace(/-/g, "").slice(2)}-${uid("").slice(1, 5).toUpperCase()}`;
+      addRow("permits", { id: uid("ptw"), ref, ...v, gas, coordination: note ? note.value.trim() : "", controls: boxes.map(b => b.value), status: "Live", issued: nowLocal() });
+      get("work").value = ""; get("place").value = "";
+      drawControls(); drawClash(); refresh();
+      panel.scrollIntoView({ block: "start" });
+    });
+    drawControls(); drawClash(); refresh();
+    // Countdowns move on by themselves, unless someone is half way through a close-out.
+    const timer = setInterval(() => {
+      if (!panel.isConnected || !panel.contains(form)) return clearInterval(timer);
+      if (!panel.querySelector(".close-out")) refresh();
+    }, 60000);
+  }
+
+  function jsaPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "task", label: "The job", req: true, ph: "e.g. Replace the conveyor belt" },
+      { k: "by", label: "Prepared by", req: true },
+      { k: "steps", label: "Steps, one on each line", type: "area", rows: 4, req: true, ph: "Isolate the power\nLift the old belt off with the crane\nWeld the new bracket" }
+    ];
+    let steps = null;   // the analysis being written
+    panel.innerHTML = `<div class="card" data-form><h3>Plan a job step by step</h3>
+      <p class="muted">Write the steps in plain words. Verda reads each one and suggests hazards and controls from its library of ${S.hazardLibrary.length}. Remove what does not apply and add what it missed: the crew knows the job best.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-find-hazards>Find the hazards</button><div data-steps></div></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    form.append(form.querySelector("[data-error]"));   // beside the button that was pressed
+    const groups = [...new Set(S.hazardLibrary.map(x => x.category))];
+    const picker = groups.map(g => `<optgroup label="${esc(g)}">${S.hazardLibrary.map((x, i) => x.category === g ? `<option value="${i}">${esc(x.hazard)}</option>` : "").join("")}</optgroup>`).join("");
+    const scale = (names, v) => `<option value="0">Choose</option>` + names.map((n, i) => `<option value="${i + 1}" ${i + 1 === v ? "selected" : ""}>${i + 1} ${esc(n)}</option>`).join("");
+    const entry = (x) => ({ hazard: x.hazard, category: x.category, controls: x.controls, l: 0, s: 0 });   // the crew rates it, not Verda
+
+    function draw() {
+      const box = form.querySelector("[data-steps]");
+      if (!steps) { box.innerHTML = ""; return; }
+      box.innerHTML = steps.map((st, i) => `<div class="jsa-step"><h4>${i + 1}. ${esc(st.text)}</h4>
+        ${st.hazards.length ? "" : `<p class="muted">Nothing in the library matched these words. Add the hazard yourself below.</p>`}
+        ${st.hazards.map((z, j) => { const band = riskBandFor(z.l * z.s); return `<div class="jsa-hazard" data-i="${i}" data-j="${j}">
+          <div class="jsa-top"><strong>${esc(z.hazard)}</strong>${z.l && z.s ? statusBadge(band.label + " risk", band.status) : statusBadge("Not rated", "neutral")}<button class="btn btn-ghost btn-sm" data-drop aria-label="Remove ${esc(z.hazard)}">✕</button></div>
+          <label>What we will do about it<textarea rows="2" data-c>${esc(z.controls)}</textarea></label>
+          <div class="form-row"><label>Likelihood with controls<select data-l>${scale(S.riskLikelihood, z.l)}</select></label><label>Severity<select data-s>${scale(S.riskSeverity, z.s)}</select></label></div></div>`; }).join("")}
+        <label>Add a hazard<select data-add="${i}"><option value="">Choose from the library</option>${picker}</select></label></div>`).join("")
+        + `<button class="btn btn-primary" data-save>Save this analysis</button>`;
+      box.querySelectorAll(".jsa-hazard").forEach(el => {
+        const st = steps[el.dataset.i], z = st.hazards[el.dataset.j];
+        el.querySelector("[data-c]").addEventListener("input", e => { z.controls = e.target.value; });
+        el.querySelector("[data-l]").addEventListener("change", e => { z.l = Number(e.target.value); draw(); });
+        el.querySelector("[data-s]").addEventListener("change", e => { z.s = Number(e.target.value); draw(); });
+        el.querySelector("[data-drop]").addEventListener("click", () => { st.hazards.splice(Number(el.dataset.j), 1); draw(); });
+      });
+      box.querySelectorAll("[data-add]").forEach(sel => sel.addEventListener("change", () => {
+        if (sel.value !== "") { steps[sel.dataset.add].hazards.push(entry(S.hazardLibrary[sel.value])); draw(); }
+      }));
+      box.querySelector("[data-save]").addEventListener("click", () => {
+        const v = readForm(form, fields);
+        if (!v) return;
+        const all = steps.flatMap(st => st.hazards);
+        if (!all.length) return formError(form, "Add at least one hazard first.");
+        const bad = all.find(z => !z.controls.trim());
+        if (bad) return formError(form, `Say what will be done about "${bad.hazard}".`);
+        const unrated = all.find(z => !z.l || !z.s);
+        if (unrated) return formError(form, `Rate the likelihood and severity of "${unrated.hazard}", with its controls in place.`);
+        const worst = Math.max(...all.map(z => z.l * z.s));
+        addRow("jsas", { id: uid("jsa"), client: v.client, task: v.task, by: v.by, date: today(), steps, worst, severity: riskBandFor(worst).label });
+        steps = null;
+        form.querySelector('[data-f="task"]').value = ""; form.querySelector('[data-f="steps"]').value = "";
+        draw(); refresh();
+      });
+    }
+    form.querySelector("[data-find-hazards]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      steps = v.steps.split("\n").map(x => x.trim()).filter(Boolean).map(text => {
+        const hit = E.suggestHazards(text, S.hazardLibrary, 3);
+        return { text, hazards: (hit.length ? hit : E.suggestHazards(v.task, S.hazardLibrary, 2)).map(entry) };
+      });
+      draw();
+    });
+
+    function print(j) {
+      downloadHtml(`JSA-${j.task.replace(/[^\w]+/g, "-").slice(0, 40)}.html`, `<h1>Job safety analysis: ${esc(j.task)}</h1><p>${esc(j.client)}, ${esc(j.date)}. Prepared by ${esc(j.by)}.</p>
+        <table><thead><tr><th>Step</th><th>Hazard</th><th>What we will do</th><th>Risk left</th></tr></thead><tbody>${j.steps.map((st, i) => st.hazards.map((z, k) =>
+          `<tr><td>${k ? "" : `${i + 1}. ${esc(st.text)}`}</td><td>${esc(z.hazard)}</td><td>${esc(z.controls)}</td><td>${riskBandFor(z.l * z.s).label}</td></tr>`).join("") || `<tr><td>${i + 1}. ${esc(st.text)}</td><td colspan="3">No hazard recorded</td></tr>`).join("")}</tbody></table>
+        <table><thead><tr><th>Crew member</th><th>Signature</th></tr></thead><tbody>${"<tr><td>&nbsp;</td><td></td></tr>".repeat(8)}</tbody></table>`);
+    }
+    function refresh() {
+      const box = panel.querySelector("[data-list]");
+      registerTable(box, { list: "jsas", title: "Saved analyses", empty: "None saved yet.", label: j => j.task, after: refresh,
+        columns: [["Job", j => j.task], ["Site", j => j.client], ["Date", j => j.date], ["Prepared by", j => j.by], ["Hazards", j => j.steps.reduce((n, st) => n + st.hazards.length, 0)],
+          ["Highest risk left", j => j.severity, j => statusBadge(esc(j.severity), riskBandFor(j.worst).status)],
+          ["Use it", () => "", j => `<button class="btn btn-sm" data-print="${esc(j.id)}">Print</button> <button class="btn btn-sm" data-risks="${esc(j.id)}" ${j.inRegister ? "disabled" : ""}>${j.inRegister ? "In risk register" : "Add to risk register"}</button>`]] });
+      box.querySelectorAll("[data-print]").forEach(b => b.addEventListener("click", () => print(state.jsas.find(j => j.id === b.dataset.print))));
+      box.querySelectorAll("[data-risks]").forEach(b => b.addEventListener("click", () => {
+        const j = state.jsas.find(x => x.id === b.dataset.risks);
+        j.steps.flatMap(st => st.hazards).forEach(z => addRow("risks", { id: uid("risk"), hazard: z.hazard, area: j.task, client: j.client, likelihood: z.l, severity: z.s, controls: z.controls, owner: j.by }));
+        j.inRegister = true; queueUpdate("jsas", j); save(); refresh();
+      }));
+    }
+    refresh();
+  }
+
+  /* What this site should talk about today, from what is happening on it. */
+  function talkSignals(client) {
+    const S = VERDA_SEED, E = VerdaEHSQ, here = (x) => !x.client || x.client === client, out = [];
+    const now = nowLocal();
+    state.permits.filter(p => p.status === "Live" && p.client === client && p.end > now).forEach(p =>
+      out.push({ category: E.permitHazard(p.type), weight: 3, reason: `${p.type} is permitted today at ${p.place}` }));
+    state.incidents.filter(i => i.client === client && daysUntil(i.date) >= -30).forEach(i => {
+      const hit = E.suggestHazards(`${i.desc} ${i.type}`, S.hazardLibrary, 1)[0];
+      if (hit) out.push({ category: hit.category, weight: 4, reason: `${i.type} on ${i.date}: ${i.desc.slice(0, 80)}` });
+    });
+    readingSeries().filter(s => s.client === client && ["over", "heading"].includes(s.trend.state)).forEach(s =>
+      out.push({ category: E.mediumHazard(s.medium), weight: 3, reason: `${s.parameter} at ${s.point} is ${s.trend.state === "over" ? "outside" : "heading for"} its limit` }));
+    state.actions.filter(a => here(a) && a.status !== "Closed" && daysUntil(a.due) < 0).forEach(a => {
+      const hit = E.suggestHazards(a.title, S.hazardLibrary, 1)[0];
+      if (hit) out.push({ category: hit.category, weight: 2, reason: `Overdue action: ${a.title}` });
+    });
+    return out;
+  }
+
+  function talkPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ, cats = [...new Set(S.hazardLibrary.map(x => x.category))];
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "leader", label: "Led by", req: true },
+      { k: "people", label: "Who was there, one name on each line", type: "area", rows: 4, req: true },
+      { k: "raised", label: "What the crew raised", type: "area", rows: 2 }
+    ];
+    panel.innerHTML = `<div class="card" data-talk aria-live="polite"></div><div class="card" data-form><h3>Record the talk</h3>${formHtml(fields)}
+      <button class="btn btn-primary" data-save>Save the talk</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), box = panel.querySelector("[data-talk]"), site = form.querySelector('[data-f="client"]');
+    const dayNo = Math.floor(Date.parse(today()) / 86400000);
+    let talk;
+    function draw(category) {
+      talk = E.pickTalk(category ? [{ category, weight: 1, reason: "" }] : talkSignals(site.value), S.hazardLibrary, dayNo);
+      const why = category ? [] : talk.reasons;
+      box.innerHTML = `<p class="tag">Today's talk${site.value ? ` for ${esc(site.value)}` : ""}</p><h2>${esc(talk.category)}</h2>
+        ${why.length ? `<p><strong>Why this one:</strong> ${why.slice(0, 3).map(esc).join(". ")}.</p>` : category ? "" : `<p class="muted">Nothing on site points to one topic today, so this is the next in the rotation.</p>`}
+        ${talk.hazards.map(z => `<h4>${esc(z.hazard)}</h4><ul class="checklist">${z.controls.split(/;\s*/).map(c => `<li>${esc(c.charAt(0).toUpperCase() + c.slice(1))}</li>`).join("")}</ul>`).join("")}
+        <h4>Ask the crew</h4><ul class="checklist"><li>Where could this happen here today?</li><li>Which of these controls is missing right now?</li><li>What would make us stop the job?</li></ul>
+        <div class="form-row"><label>Choose another topic<select data-cat>${cats.map(c => `<option ${c === talk.category ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+        <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`*Toolbox talk: ${talk.category}*\n\n${talk.hazards.map(z => `*${z.hazard}*\n${z.controls.split(/;\s*/).map(c => "• " + c).join("\n")}`).join("\n\n")}\n\nWhat would make us stop the job?`)}">Send on WhatsApp</a></div>`;
+      box.querySelector("[data-cat]").addEventListener("change", e => draw(e.target.value));
+    }
+    site.addEventListener("change", () => draw());
+    const refresh = () => registerTable(panel.querySelector("[data-list]"), { list: "talks", title: "Talks held", empty: "No talks recorded yet.", label: t => `${t.topic}, ${t.date}`, after: refresh,
+      columns: [["Date", t => t.date], ["Topic", t => t.topic], ["Site", t => t.client], ["Led by", t => t.leader], ["People", t => t.people.length], ["Raised by the crew", t => t.raised]] });
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      addRow("talks", { id: uid("talk"), date: today(), topic: talk.category, client: v.client, leader: v.leader, raised: v.raised, people: v.people.split(/[\n,]+/).map(x => x.trim()).filter(Boolean) });
+      form.querySelector('[data-f="people"]').value = ""; form.querySelector('[data-f="raised"]').value = "";
+      refresh();
+    });
+    draw(); refresh();
+  }
+
+  /* ---- Health and environment ---- */
+  function renderHealth(main) {
+    tabbedSection(main, "health", T().health, "Record a result once. Verda compares it with your limit, watches the trend and warns you before the limit is crossed.", [
+      { id: "monitoring", label: "Monitoring results", render: monitoringPanel },
+      { id: "checks", label: "Health checks", render: checksPanel },
+      { id: "chemicals", label: "Chemicals", render: chemicalsPanel },
+      { id: "waste", label: "Waste", render: wastePanel }
+    ]);
+  }
+
+  // Results for the same thing at the same place, oldest first.
+  function readingSeries() {
+    const by = new Map();
+    state.readings.forEach(r => {
+      const k = [r.client, r.medium, r.parameter, r.unit, r.point.toLowerCase()].join("|");
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(r);
+    });
+    return [...by.values()].map(rows => {
+      rows = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i).map(x => x.r);
+      const last = rows[rows.length - 1], lim = { min: last.min, max: last.max };
+      return { client: last.client, medium: last.medium, parameter: last.parameter, unit: last.unit, point: last.point, rows, last, lim, trend: VerdaEHSQ.trend(rows, lim) };
+    });
+  }
+  const TREND_COPY = {
+    over: () => ["Outside the limit", "critical"], heading: (t) => [`Heading for the limit, about ${t.date}`, "serious"],
+    near: () => ["Within 20% of the limit", "warning"], ok: () => ["Within the limit", "good"], none: () => ["No result", "neutral"]
+  };
+  const limitText = (lim, unit) => [lim.min !== null ? `min ${fmtNum(lim.min)}` : "", lim.max !== null ? `max ${fmtNum(lim.max)}` : ""].filter(Boolean).join(", ") + ` ${unit}`;
+
+  /* One line chart for both readings and quality measurements.
+     lines: [{v, label, kind}], bad: Set of indexes to mark. */
+  function lineChart(values, lines, bad, title) {
+    const W = 560, H = 210, L = 12, R = 96, T0 = 14, B = 16;
+    const all = [...values, ...lines.map(l => l.v)], lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * .08 || Math.abs(hi) * .1 || 1;
+    const x = (i) => values.length === 1 ? L + (W - L - R) / 2 : L + i * (W - L - R) / (values.length - 1);
+    const y = (v) => T0 + (hi + pad - v) / (hi - lo + 2 * pad) * (H - T0 - B);
+    // Labels that would sit on top of each other are pushed apart.
+    let prev = -99;
+    const labels = lines.map(l => ({ ...l, y: y(l.v) })).sort((a, b) => a.y - b.y).map(l => { prev = Math.max(l.y, prev + 16); return { ...l, ly: prev }; });
+    return `<svg class="chart line-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">
+      ${labels.map(l => `<line class="ln-${l.kind}" x1="${L}" x2="${W - R}" y1="${l.y.toFixed(1)}" y2="${l.y.toFixed(1)}"/><text class="ln-label" x="${W - R + 6}" y="${(l.ly + 4).toFixed(1)}">${esc(l.label)} ${esc(fmtNum(Number(l.v.toPrecision(4))))}</text>`).join("")}
+      <polyline points="${values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>
+      ${values.map((v, i) => `<circle class="${bad.has(i) ? "bad" : ""}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${bad.has(i) ? 5 : 3.2}"><title>${esc(fmtNum(v))}</title></circle>`).join("")}</svg>`;
+  }
+
+  function monitoringPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "what", label: "What was measured", type: "select", req: true, options: S.monitoringParameters.map((p, i) => [i, `${p.medium}: ${p.parameter} (${p.unit})`]) },
+      { k: "point", label: "Where", req: true, ph: "e.g. Outfall 1, north fence, Musa's shift" },
+      { k: "date", label: "Date", type: "date", value: today(), req: true },
+      { k: "value", label: "Result", type: "number", req: true },
+      { k: "max", label: "Highest allowed", type: "number" },
+      { k: "min", label: "Lowest allowed", type: "number", ph: "pH, oxygen, chlorine" },
+      { k: "source", label: "Where the limit comes from", ph: "e.g. Discharge permit, condition 4" }
+    ];
+    panel.innerHTML = `<div data-series></div><div class="card" data-form><h3>Add a result</h3>${formHtml(fields)}
+      <p class="muted small">Verda does not know your permit, so it never fills in a limit for you. Enter it once and it is remembered for that place.</p>
+      <button class="btn btn-primary" data-save>Save result</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    const param = () => S.monitoringParameters[get("what").value];
+    // Same place, same thing: bring its limits back.
+    const recall = () => {
+      const p = param(), s = readingSeries().find(x => x.client === get("client").value && x.medium === p.medium && x.parameter === p.parameter && x.point.toLowerCase() === get("point").value.trim().toLowerCase());
+      if (s) { get("max").value = s.lim.max ?? ""; get("min").value = s.lim.min ?? ""; get("source").value = s.last.source || ""; }
+    };
+    ["client", "what", "point"].forEach(k => get(k).addEventListener("change", recall));
+
+    function refresh() {
+      const rank = { over: 0, heading: 1, near: 2, ok: 3, none: 4 };
+      const list = readingSeries().sort((a, b) => rank[a.trend.state] - rank[b.trend.state]);
+      const box = panel.querySelector("[data-series]");
+      box.innerHTML = list.length ? `<div class="grid grid-2">${list.map((s, i) => {
+        const [label, status] = TREND_COPY[s.trend.state](s.trend), bad = new Set(s.rows.map((r, j) => E.outside(r.value, s.lim) ? j : -1).filter(j => j >= 0));
+        const worry = ["over", "heading"].includes(s.trend.state);
+        return `<div class="card"><h3>${esc(s.parameter)}, ${esc(s.point)}</h3><p class="muted small">${esc(s.client)}. ${esc(s.medium)}</p>
+          <p><span class="calc-figure">${fmtNum(s.last.value)}</span> <span class="calc-unit">${esc(s.unit)}</span> on ${esc(s.last.date)} ${statusBadge(esc(label), status)}</p>
+          ${lineChart(s.rows.slice(-24).map(r => r.value), [...(s.lim.max !== null ? [{ v: s.lim.max, label: "Max", kind: "limit" }] : []), ...(s.lim.min !== null ? [{ v: s.lim.min, label: "Min", kind: "limit" }] : [])],
+            new Set([...bad].map(j => j - Math.max(0, s.rows.length - 24)).filter(j => j >= 0)), `${s.parameter} at ${s.point}: ${plural(s.rows.length, "result")}, latest ${s.last.value} ${s.unit}. ${label}.`)}
+          <p class="muted small">Limit: ${esc(limitText(s.lim, s.unit))}${s.last.source ? `, from ${esc(s.last.source)}` : ""}${bad.size ? `. ${bad.size} of ${s.rows.length} outside it` : ""}</p>
+          ${s.trend.state === "heading" ? `<p class="small">Based on the last ${Math.min(8, s.rows.length)} results continuing in a straight line. Act now, while there is time.</p>` : ""}
+          ${worry ? `<button class="btn btn-sm btn-primary" data-raise="${i}" ${s.last.raised ? "disabled" : ""}>${s.last.raised ? "Action raised" : "Raise an action"}</button>` : ""}</div>`; }).join("")}</div>` : "";
+      box.querySelectorAll("[data-raise]").forEach(b => b.addEventListener("click", () => {
+        const s = list[b.dataset.raise];
+        raiseAction(`Bring ${s.parameter} at ${s.point} back under control (${s.last.value} ${s.unit}, limit ${limitText(s.lim, s.unit)})`, "Monitoring result", s.client, addDays(today(), s.trend.state === "over" ? 3 : 14), "High");
+        s.last.raised = true; queueUpdate("readings", s.last); save(); refresh();
+      }));
+      registerTable(panel.querySelector("[data-list]"), { list: "readings", title: "All results", empty: "No results yet. Add the last few from your laboratory reports: from the fourth, Verda can see a trend.", label: r => `${r.parameter}, ${r.date}`, after: refresh,
+        columns: [["Date", r => r.date], ["Measured", r => r.parameter], ["Where", r => r.point], ["Site", r => r.client], ["Result", r => r.value, r => `${fmtNum(r.value)} ${esc(r.unit)}`],
+          ["Unit", r => r.unit], ["Min", r => r.min], ["Max", r => r.max], ["Limit from", r => r.source], ["Verdict", r => E.outside(r.value, r) ? "Outside" : "Within", r => E.outside(r.value, r) ? statusBadge("Outside", "critical") : statusBadge("Within", "good")]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      if (v.max === null && v.min === null) return formError(form, "Enter the limit this result must meet. Without one there is nothing to compare it with.", get("max"));
+      if (v.max !== null && v.min !== null && v.min >= v.max) return formError(form, "The lowest allowed must be below the highest allowed.", get("min"));
+      if (v.date > today()) return formError(form, "That date is in the future.", get("date"));
+      const p = param();
+      addRow("readings", { id: uid("rd"), client: v.client, medium: p.medium, parameter: p.parameter, unit: p.unit, point: v.point, date: v.date, value: v.value, min: v.min, max: v.max, source: v.source });
+      get("value").value = ""; refresh(); get("value").focus();
+    });
+    refresh();
+  }
+
+  const HEALTH_CHECKS = ["Hearing test (noise)", "Lung function (dust, fumes, silica)", "Hand-arm vibration check", "Skin check (chemicals, cement, oils)", "Blood test for metals (lead, mercury)", "Eyesight (drivers, crane operators)",
+    "Fitness for work at height", "Fitness for confined spaces", "Food handler check", "Radiation worker medical", "Before starting work", "Return to work after illness or injury", "On leaving the job"];
+  const latestChecks = () => {
+    const by = new Map();
+    state.healthChecks.forEach(c => { const k = `${c.client}|${c.person.toLowerCase()}|${c.check}`; if (!by.has(k) || by.get(k).date <= c.date) by.set(k, c); });
+    return [...by.values()].filter(c => c.next);
+  };
+  // Workplace readings over a limit, and the check the exposed crew should be having.
+  function checkGaps() {
+    const need = (p) => /noise/i.test(p) ? HEALTH_CHECKS[0] : /silica|dust|diesel|fume/i.test(p) ? HEALTH_CHECKS[1] : /vibration/i.test(p) ? HEALTH_CHECKS[2] : null;
+    const gaps = new Map();
+    readingSeries().filter(s => s.medium === "Occupational" && s.rows.some(r => VerdaEHSQ.outside(r.value, r))).forEach(s => {
+      const check = need(s.parameter);
+      if (check && !state.healthChecks.some(c => c.client === s.client && c.check === check && daysUntil(c.date) >= -365)) gaps.set(s.client + check, { client: s.client, check, parameter: s.parameter });
+    });
+    return [...gaps.values()];
+  }
+
+  function checksPanel(panel) {
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "person", label: "Person", req: true },
+      { k: "check", label: "Check", type: "select", options: HEALTH_CHECKS, req: true },
+      { k: "date", label: "Date done", type: "date", value: today(), req: true },
+      { k: "every", label: "Repeat after (months, 0 for never)", type: "number", value: 12, min: 0, req: true },
+      { k: "outcome", label: "Outcome", type: "select", choose: true, options: ["Fit", "Fit with restrictions", "Not fit for this work", "Waiting for the result"], req: true },
+      { k: "limits", label: "Restrictions the supervisor must know", ph: "e.g. No work above 85 dB(A)" }
+    ];
+    const gaps = checkGaps();
+    panel.innerHTML = `${gaps.length ? `<div class="card"><h3>People may be exposed without being checked</h3><ul class="attention">${gaps.map(g => `<li><div><span class="tag">${esc(g.client)}</span>
+        <span class="attention-what">${esc(g.parameter)} has been over its limit, and no "${esc(g.check)}" is recorded here in the past year.</span></div></li>`).join("")}</ul></div>` : ""}
+      <div class="card" data-form><h3>Record a health check</h3><p class="muted">Record whether the person is fit for the work and when the next check is due. Leave diagnoses and test results with the clinic: they are private to the worker.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-save>Save check</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    const due = (c) => { const d = dueStatus(c.next); return c.next ? statusBadge(d.label, d.status) : statusBadge("One time only", "neutral"); };
+    const refresh = () => registerTable(panel.querySelector("[data-list]"), { list: "healthChecks", title: "Health check register", empty: "No checks recorded yet.", label: c => `${c.person}, ${c.check}`, after: refresh,
+      columns: [["Person", c => c.person], ["Check", c => c.check], ["Site", c => c.client], ["Done", c => c.date],
+        ["Outcome", c => c.outcome, c => statusBadge(esc(c.outcome), c.outcome === "Fit" ? "good" : c.outcome.startsWith("Not") ? "critical" : "warning")], ["Restrictions", c => c.limits], ["Next due", c => c.next, due]] });
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      const { every, ...rest } = v;
+      addRow("healthChecks", { id: uid("hc"), ...rest, next: every ? addMonths(v.date, Math.round(every)) : "" });
+      panel.innerHTML = ""; checksPanel(panel);
+    });
+    refresh();
+  }
+
+  function chemicalsPanel(panel) {
+    const E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "name", label: "Product name on the label", req: true },
+      { k: "hazard", label: "Main hazard", type: "select", options: E.CHEM_CLASSES, choose: true, req: true },
+      { k: "area", label: "Where it is stored", req: true, ph: "e.g. Chemical store 1" },
+      { k: "qty", label: "Most ever kept", type: "number", min: 0 },
+      { k: "unit", label: "Unit", type: "select", options: ["litres", "kg", "cylinders", "drums"] , req: true },
+      { k: "sds", label: "Date on the safety data sheet", type: "date" },
+      { k: "use", label: "What it is used for" }
+    ];
+    panel.innerHTML = `<div data-clash aria-live="polite"></div><div class="card" data-form><h3>Add a chemical</h3>
+      <p class="muted">Use section 2 of the safety data sheet to choose the main hazard. If it has two, add the more dangerous one.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-save>Add chemical</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    const sheet = (c) => !c.sds ? statusBadge("No sheet", "critical") : daysUntil(addMonths(c.sds, 60)) < 0 ? statusBadge("Over 5 years old", "warning") : statusBadge(esc(c.sds), "good");
+    function refresh() {
+      const hits = E.chemClashes(state.chemicals), box = panel.querySelector("[data-clash]");
+      box.innerHTML = hits.length ? `<div class="card clash"><h3>${plural(hits.length, "dangerous pair")} stored together</h3><ul>${hits.map(c => `<li><strong>${esc(c.a.name)}</strong> and <strong>${esc(c.b.name)}</strong> in ${esc(c.a.area)}: ${esc(c.why)}.</li>`).join("")}</ul>
+        <button class="btn btn-sm btn-primary" data-raise>Raise ${plural(hits.length, "action")} to separate them</button></div>` : "";
+      const raise = box.querySelector("[data-raise]");
+      if (raise) raise.addEventListener("click", () => {
+        hits.forEach(c => { const title = `Separate ${c.a.name} from ${c.b.name} in ${c.a.area}: ${c.why}`;
+          if (!state.actions.some(a => a.title === title && a.status !== "Closed")) raiseAction(title, "Risk assessment", c.a.client, addDays(today(), 1), "High"); });
+        raise.disabled = true; raise.textContent = "Actions raised";
+      });
+      registerTable(panel.querySelector("[data-list]"), { list: "chemicals", title: "Chemical register", empty: "No chemicals listed yet.", label: c => c.name, after: refresh,
+        columns: [["Product", c => c.name], ["Main hazard", c => c.hazard], ["Stored in", c => c.area], ["Site", c => c.client], ["Most kept", c => c.qty === null ? "" : `${fmtNum(c.qty)} ${c.unit}`], ["Used for", c => c.use], ["Safety data sheet", c => c.sds || "None", sheet]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      addRow("chemicals", { id: uid("ch"), ...v });
+      ["name", "hazard", "qty", "sds", "use"].forEach(k => { form.querySelector(`[data-f="${k}"]`).value = ""; });
+      refresh();
+    });
+    refresh();
+  }
+
+  const isHazWaste = (w) => ["Hazardous", "Special"].includes(w.class);
+  const WASTE_ROUTES = ["Reused", "Recycled", "Composted", "Energy recovered", "Treated", "Landfilled", "Incinerated", "Tailings or waste rock facility"];
+  function wastePanel(panel) {
+    const S = VERDA_SEED, classOf = (name) => S.wasteStreamLibrary.find(w => w.stream === name);
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "stream", label: "Waste", type: "select", options: S.wasteStreamLibrary.map(w => [w.stream, `${w.stream} (${w.class.toLowerCase()})`]), req: true },
+      { k: "kg", label: "Weight (kg)", type: "number", min: 0.001, req: true },
+      { k: "date", label: "Date it left", type: "date", value: today(), req: true },
+      { k: "route", label: "What happened to it", type: "select", options: WASTE_ROUTES, choose: true, req: true },
+      { k: "carrier", label: "Who took it", req: true },
+      { k: "licence", label: "Their licence number" },
+      { k: "expiry", label: "Licence expires", type: "date" },
+      { k: "note", label: "Consignment note number" }
+    ];
+    panel.innerHTML = `<div data-stats></div><div class="card" data-form><h3>Record waste leaving the site</h3>${formHtml(fields)}<p class="muted small" data-hint></p>
+      <button class="btn btn-primary" data-save>Save transfer</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    const hint = () => { form.querySelector("[data-hint]").textContent = `Usual route for this waste: ${classOf(get("stream").value).route}.`; };
+    get("stream").addEventListener("change", hint);
+    function refresh() {
+      const mine = state.waste, sum = (f) => mine.filter(f).reduce((n, w) => n + w.kg, 0), total = sum(() => true);
+      const saved = sum(w => WASTE_ROUTES.indexOf(w.route) <= 2), open = mine.filter(w => isHazWaste(w) && !w.certificate).length;
+      panel.querySelector("[data-stats]").innerHTML = mine.length ? `<div class="grid grid-3">
+        ${statCard("health", "Sent off site", `${fmtNum(total / 1000)} t`, `${plural(mine.length, "transfer")}`)}
+        ${statCard("health", "Kept out of disposal", `${fmtNum(Math.round(saved / total * 1000) / 10)}%`, "Reused, recycled or composted")}
+        ${statCard("documents", "Certificates missing", open, open ? "Hazardous waste is your duty until you hold proof" : "Every hazardous load is accounted for", !!open)}</div>` : "";
+      const box = panel.querySelector("[data-list]");
+      registerTable(box, { list: "waste", title: "Waste transfer log", empty: "No transfers yet.", label: w => `${w.stream}, ${w.date}`, after: refresh,
+        columns: [["Date", w => w.date], ["Waste", w => w.stream], ["Class", w => w.class], ["Site", w => w.client], ["kg", w => w.kg], ["What happened", w => w.route], ["Carrier", w => w.carrier], ["Licence", w => w.licence], ["Note", w => w.note],
+          ["Disposal certificate", w => w.certificate || (isHazWaste(w) ? "Missing" : ""), w => w.certificate ? statusBadge("Held", "good") : isHazWaste(w) ? `<button class="btn btn-sm" data-cert="${esc(w.id)}">Mark as received</button>` : "—"]] });
+      box.querySelectorAll("[data-cert]").forEach(b => b.addEventListener("click", () => {
+        const w = state.waste.find(x => x.id === b.dataset.cert);
+        w.certificate = `Received ${today()}`; queueUpdate("waste", w); save(); refresh();
+      }));
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      const c = classOf(v.stream), row = { id: uid("w"), ...v, class: c.class };
+      if (isHazWaste(row) && !v.licence) return formError(form, "This is hazardous waste. Enter the carrier's licence number: handing it to an unlicensed carrier can make you liable.", get("licence"));
+      if (v.expiry && v.expiry < v.date) return formError(form, "The carrier's licence had expired on that date. Use a licensed carrier.", get("expiry"));
+      addRow("waste", row);
+      get("kg").value = ""; get("route").value = ""; get("note").value = ""; refresh();
+    });
+    hint(); refresh();
+  }
+
+  /* ---- Quality ---- */
+  function renderQuality(main) {
+    tabbedSection(main, "quality", T().quality, "Catch a problem once, find out why it happened, and prove it has not come back.", [
+      { id: "problems", label: "Quality problems", render: ncrPanel },
+      { id: "control", label: "Process control", render: spcPanel }
+    ]);
+  }
+
+  // Linked by a shared reference: local ids differ from one device to the next.
+  const ncrAction = (n) => state.actions.find(a => a.ref === n.ref);
+
+  function ncrPanel(panel) {
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "item", label: "What is wrong", req: true, ph: "e.g. Blocks from batch 14 are cracked" },
+      { k: "stage", label: "Where it was found", type: "select", options: ["Incoming material", "During the work", "Final check", "By the customer", "Paperwork"], req: true },
+      { k: "severity", label: "How serious", type: "select", options: ["Minor", "Major", "Critical"], req: true },
+      { k: "date", label: "Date found", type: "date", value: today(), req: true },
+      { k: "qty", label: "How many affected", type: "number", min: 0 },
+      { k: "fate", label: "What happens to them", type: "select", options: ["Hold until decided", "Rework", "Scrap", "Return to supplier", "Accept, with the client's agreement"], req: true },
+      { k: "cost", label: "Cost so far", type: "number", min: 0 }
+    ];
+    panel.innerHTML = `<div data-alert aria-live="polite"></div><div data-stats></div><div class="card" data-form><h3>Report a quality problem</h3>${formHtml(fields)}
+      <button class="btn btn-primary" data-save>Save problem</button></div><div data-open></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    const SEV = { Minor: "warning", Major: "serious", Critical: "critical" };
+
+    function investigate(n) {
+      const why = n.whys || [], act = ncrAction(n);
+      return `<details class="card ncr" data-ncr="${esc(n.id)}"><summary><strong>${esc(n.item)}</strong> ${statusBadge(n.severity, SEV[n.severity])} ${n.cause ? statusBadge("Cause found", "good") : statusBadge("Cause not found", "warning")}
+          <small>${esc(n.client)}, ${esc(n.date)}. ${esc(n.stage)}</small></summary>
+        <p class="muted">Ask why five times. Stop when the answer is something you can change, not a person's name.</p>
+        ${[0, 1, 2, 3, 4].map(i => `<label>${i + 1}. ${i ? "And why was that?" : "Why did it happen?"}<input type="text" data-why value="${esc(why[i] || "")}" /></label>`).join("")}
+        <label>So the real cause is<input type="text" data-cause value="${esc(n.cause || "")}" /></label>
+        ${act ? `<p>Fix: ${esc(act.title)} ${statusBadge(esc(act.status), act.status === "Closed" ? "good" : "warning")} <a href="#/actions">Open actions</a></p>`
+          : `<div class="field-grid entry-form"><label>What will stop it coming back<input type="text" data-fix /></label><label>Who<input type="text" data-who /></label><label>By when<input type="date" data-by value="${addDays(today(), 14)}" /></label></div>`}
+        <p class="calc-invalid" role="alert" data-error hidden></p>
+        <button class="btn btn-primary btn-sm" data-keep>Save</button> ${act && act.status === "Closed" && n.cause ? `<button class="btn btn-sm" data-done>The fix worked: close this problem</button>` : ""}</details>`;
+    }
+
+    function refresh(openId) {
+      const all = state.ncrs, open = all.filter(n => n.status !== "Closed"), cost = all.reduce((s, n) => s + (n.cost || 0), 0);
+      const back = VerdaEHSQ.repeats(all, today());
+      panel.querySelector("[data-alert]").innerHTML = back.length ? `<div class="card clash"><h3>The same kind of problem keeps coming back</h3><ul>${back.map(r => `<li>${esc(r.client)}: ${r.count} problems in 90 days, all found at "${esc(r.stage)}". Look for one shared cause.</li>`).join("")}</ul></div>` : "";
+      panel.querySelector("[data-stats]").innerHTML = all.length ? `<div class="grid grid-3">${statCard("quality", "Open problems", open.length, `${all.length} reported in total`, !!open.length)}
+        ${statCard("quality", "Cause not found", open.filter(n => !n.cause).length, "Aim to know the cause within 14 days")}
+        ${statCard("quality", "Cost of poor quality", fmtNum(cost), "In the currency you entered")}</div>` : "";
+      const box = panel.querySelector("[data-open]");
+      box.innerHTML = open.length ? `<h3 class="calc-group">Find the cause</h3>${open.slice().reverse().map(investigate).join("")}` : "";
+      box.querySelectorAll("[data-ncr]").forEach(el => {
+        const n = state.ncrs.find(x => x.id === el.dataset.ncr), val = (sel) => { const i = el.querySelector(sel); return i ? i.value.trim() : ""; };
+        el.open = n.id === openId;
+        el.querySelector("[data-keep]").addEventListener("click", () => {
+          const fix = val("[data-fix]"), cause = val("[data-cause]");
+          if (fix && !cause) return formError(el, "Name the cause first, so the fix is aimed at it.", el.querySelector("[data-cause]"));
+          Object.assign(n, { whys: [...el.querySelectorAll("[data-why]")].map(i => i.value.trim()), cause });
+          if (fix) raiseAction(fix, "Quality problem", n.client, val("[data-by]") || addDays(today(), 14), n.severity === "Minor" ? "Medium" : "High", { ref: n.ref, owner: val("[data-who]") });
+          queueUpdate("ncrs", n); save(); refresh(n.id);
+        });
+        const done = el.querySelector("[data-done]");
+        if (done) done.addEventListener("click", () => { n.status = "Closed"; n.closed = today(); queueUpdate("ncrs", n); save(); refresh(); });
+      });
+      registerTable(panel.querySelector("[data-list]"), { list: "ncrs", title: "Problem register", empty: "No problems reported yet.", label: n => n.item, after: () => refresh(),
+        columns: [["Date", n => n.date], ["Problem", n => n.item], ["Site", n => n.client], ["Found", n => n.stage], ["Serious", n => n.severity, n => statusBadge(n.severity, SEV[n.severity])], ["Affected", n => n.qty], ["Decision", n => n.fate], ["Cost", n => n.cost], ["Cause", n => n.cause], ["Status", n => n.status]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      const row = addRow("ncrs", { id: uid("ncr"), ref: uid("q") + Date.now().toString(36), ...v, status: "Open", whys: [], cause: "" });
+      ["item", "qty", "cost"].forEach(k => { form.querySelector(`[data-f="${k}"]`).value = ""; });
+      refresh(row.id);
+    });
+    refresh();
+  }
+
+  function spcPanel(panel) {
+    const E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "name", label: "What you measure", req: true, ph: "e.g. Bag weight, cube strength" },
+      { k: "unit", label: "Unit", req: true, ph: "e.g. kg" },
+      { k: "lsl", label: "Lowest acceptable", type: "number" },
+      { k: "usl", label: "Highest acceptable", type: "number" },
+      { k: "date", label: "Date", type: "date", value: today(), req: true },
+      { k: "values", label: "Measurements in the order they were taken", type: "area", rows: 3, req: true, ph: "50.1 50.3 49.8 50.0 50.2 (paste a column from a spreadsheet)" }
+    ];
+    panel.innerHTML = `<div data-charts></div><div class="card" data-form><h3>Add measurements</h3><p class="muted">Verda draws a control chart, tells normal variation from a real change, and says whether the process can meet the specification. It needs 5 measurements to start and about 20 to be sure.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-save>Save measurements</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    const series = () => {
+      const by = new Map();
+      state.measurements.forEach((m, i) => { const k = `${m.client}|${m.name.toLowerCase()}|${m.unit.toLowerCase()}`; if (!by.has(k)) by.set(k, []); by.get(k).push({ m, i }); });
+      return [...by.values()].map(rows => {
+        const sorted = rows.sort((a, b) => a.m.date < b.m.date ? -1 : a.m.date > b.m.date ? 1 : a.i - b.i).map(x => x.m), last = sorted[sorted.length - 1];
+        return { ...last, values: sorted.flatMap(m => m.values).slice(-60) };
+      });
+    };
+    const recall = () => { const s = series().find(x => x.client === get("client").value && x.name.toLowerCase() === get("name").value.trim().toLowerCase()); if (s) { get("unit").value = s.unit; get("lsl").value = s.lsl ?? ""; get("usl").value = s.usl ?? ""; } };
+    ["client", "name"].forEach(k => get(k).addEventListener("change", recall));
+
+    function verdict(r) {
+      const stable = !r.flags.size, out = [];
+      if (stable) out.push(["Stable: only normal variation", "good", "Do not adjust the process because of a single high or low result. That usually makes it worse."]);
+      else { const [i, why] = [...r.flags.entries()].sort((a, b) => a[0] - b[0])[0]; out.push(["Something changed", "critical", `First sign at measurement ${i + 1}: ${why}. Ask what was different then: material, machine, person, method or weather.`]); }
+      if (r.cpk === null) return out;
+      const cap = `Cpk ${r.cpk.toFixed(2)}`;
+      if (!stable) out.push([cap, "warning", "Capability means little until the process is stable. Fix the change first."]);
+      else if (r.cpk >= 1.33) out.push([`${cap}: comfortably within specification`, "good", ""]);
+      else if (r.cpk >= 1) out.push([`${cap}: only just capable`, "warning", "A small drift will produce rejects. Centre the process or reduce the variation."]);
+      else out.push([`${cap}: cannot reliably meet the specification`, "critical", "Rejects are to be expected, even with nobody making a mistake. The process itself has to change."]);
+      if (r.n < 20) out.push([`${r.n} measurements`, "neutral", "This is an early view. Confirm it when you have about 20."]);
+      return out;
+    }
+    function refresh() {
+      const box = panel.querySelector("[data-charts]");
+      box.innerHTML = series().map(s => {
+        const r = E.spc(s.values, s.lsl, s.usl);
+        if (!r) return `<div class="card"><h3>${esc(s.name)}, ${esc(s.client)}</h3><p class="muted">${plural(s.values.length, "measurement")} so far. Add ${5 - s.values.length} more to draw the chart.</p></div>`;
+        const v = verdict(r);
+        return `<div class="card"><h3>${esc(s.name)} (${esc(s.unit)}), ${esc(s.client)}</h3>
+          ${lineChart(s.values, [{ v: r.mean, label: "Average", kind: "mean" }, { v: r.ucl, label: "Upper", kind: "control" }, { v: r.lcl, label: "Lower", kind: "control" },
+            ...(s.usl !== null ? [{ v: s.usl, label: "Spec max", kind: "limit" }] : []), ...(s.lsl !== null ? [{ v: s.lsl, label: "Spec min", kind: "limit" }] : [])], new Set(r.flags.keys()), `Control chart for ${s.name}: ${r.n} measurements. ${v[0][0]}.`)}
+          <ul class="verdicts">${v.map(([label, status, text]) => `<li>${statusBadge(esc(label), status)} ${esc(text)}</li>`).join("")}${r.outOfSpec ? `<li>${statusBadge(`${r.outOfSpec} of ${r.n} outside specification`, "critical")}</li>` : ""}</ul></div>`;
+      }).join("");
+      registerTable(panel.querySelector("[data-list]"), { list: "measurements", title: "Measurements", empty: "No measurements yet.", label: m => `${m.name}, ${m.date}`, after: refresh,
+        columns: [["Date", m => m.date], ["Measured", m => m.name], ["Unit", m => m.unit], ["Site", m => m.client], ["Lowest acceptable", m => m.lsl], ["Highest acceptable", m => m.usl], ["Values", m => m.values.join(" ")]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      if (v.lsl !== null && v.usl !== null && v.lsl >= v.usl) return formError(form, "The lowest acceptable must be below the highest.", get("lsl"));
+      const parts = v.values.split(/[\s;]+/).filter(Boolean), values = parts.map(Number), bad = parts.find((p, i) => !Number.isFinite(values[i]));
+      if (bad !== undefined) return formError(form, `"${bad}" is not a number. Put a space or a new line between measurements, and use a point for decimals.`, get("values"));
+      addRow("measurements", { id: uid("ms"), client: v.client, name: v.name, unit: v.unit, lsl: v.lsl, usl: v.usl, date: v.date, values });
+      get("values").value = ""; refresh();
+    });
+    refresh();
   }
 
   /* ============================ RESOURCES HUB ============================ */
@@ -24154,7 +25451,8 @@ const VerdaMap = { init: function () { return null; }, setBasemap: function () {
       wireRemove(main, "actions", a => `"${a.title}"`, refresh);
 
       main.querySelectorAll(".act-status").forEach(sel => sel.addEventListener("change", () => {
-        state.actions.find(a => a.id === sel.dataset.id).status = sel.value;
+        const a = state.actions.find(x => x.id === sel.dataset.id);
+        a.status = sel.value; queueUpdate("actions", a);
         save(); refresh();
       }));
     }

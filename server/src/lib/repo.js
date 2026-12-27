@@ -121,6 +121,20 @@ export async function createRecord(orgId, userId, data) {
   );
 }
 
+/* The kind and the site are fixed when a record is filed; what happens to it
+   afterwards is not. */
+export async function updateRecord(orgId, id, data) {
+  assertOrg(orgId);
+  return one(
+    `update records set occurred_on = coalesce($3, occurred_on), status = coalesce($4, status),
+       severity = coalesce($5, severity), title = coalesce($6, title),
+       payload = coalesce($7::jsonb, payload), updated_at = now()
+     where org_id = $1 and id = $2 and deleted_at is null returning *`,
+    [orgId, id, data.occurredOn || null, data.status ?? null, data.severity ?? null, data.title ?? null,
+     data.payload === undefined ? null : JSON.stringify(data.payload)]
+  );
+}
+
 export async function listRecords(orgId, { kind, siteId, limit = 200 } = {}) {
   assertOrg(orgId);
   const clauses = [], params = [];

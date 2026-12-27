@@ -80,7 +80,7 @@ the product as clearly as a quarry operator does.
 
 Honest about what is not there yet:
 
-- **Contractor management** and **chemical/SDS register** — modules 9 and 10.
+- **Contractor management** — module 9. (The chemical/SDS register, module 10, now ships under Health & Environment.)
 - **Real multi-tenancy, authentication and role-based permissions** — the current
   sign-in is a browser-only prototype.
 - **A backend.** Live Claude API drafting, real payments for credits, shared data

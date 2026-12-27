@@ -4,7 +4,8 @@
 import { requireOrg, requireRole } from "../lib/auth.js";
 import * as repo from "../lib/repo.js";
 
-const KINDS = ["incident", "action", "risk", "training", "inspection", "workforce", "subcontractor", "equipment"];
+const KINDS = ["incident", "action", "risk", "training", "inspection", "workforce", "subcontractor", "equipment",
+  "permit", "jsa", "talk", "reading", "healthcheck", "chemical", "waste", "ncr", "measurement"];
 
 export default async function dataRoutes(app) {
   /* ---- sites ---- */
@@ -49,6 +50,20 @@ export default async function dataRoutes(app) {
     await repo.audit({ orgId: req.orgId, userId: req.user.id, action: `record.create`,
       entity: "record", entityId: rec.id, detail: { kind }, ip: req.ip });
     return reply.code(201).send(rec);
+  });
+
+  // A permit is closed, an action is finished, a cause is found: the row that
+  // was filed has to be able to say so on every other device.
+  app.patch("/api/orgs/:orgId/records/:id", { preHandler: requireRole("member") }, async (req, reply) => {
+    const { payload } = req.body || {};
+    if (payload !== undefined && (payload === null || typeof payload !== "object" || Array.isArray(payload))) {
+      return reply.code(400).send({ error: "payload must be an object" });
+    }
+    const rec = await repo.updateRecord(req.orgId, req.params.id, req.body || {});
+    if (!rec) return reply.code(404).send({ error: "not found" });
+    await repo.audit({ orgId: req.orgId, userId: req.user.id, action: "record.update",
+      entity: "record", entityId: rec.id, detail: { kind: rec.kind, status: rec.status }, ip: req.ip });
+    return rec;
   });
 
   app.delete("/api/orgs/:orgId/records/:id", { preHandler: requireRole("member") }, async (req, reply) => {

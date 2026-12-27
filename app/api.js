@@ -115,6 +115,7 @@
         return call("GET", `/api/orgs/${orgId}/records${qs ? "?" + qs : ""}`);
       },
       create: (orgId, d) => call("POST", `/api/orgs/${orgId}/records`, d),
+      update: (orgId, id, d) => call("PATCH", `/api/orgs/${orgId}/records/${id}`, d),
       remove: (orgId, id) => call("DELETE", `/api/orgs/${orgId}/records/${id}`)
     },
 

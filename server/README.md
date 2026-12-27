@@ -97,7 +97,7 @@ monitor on a site with no signal must still be able to work.
 | Sign up / log in / log out | real account, hashed password, httpOnly session cookie; the modal says which it is |
 | Page load | `GET /api/auth/me` restores the session, or clears a stale local one |
 | Adding a client | `POST .../sites`, and the site id is kept on the local row |
-| Incidents, risks, actions, training, equipment, sub-contractors, workforce hours | `POST .../records` with the matching `kind`, linked to the site |
+| Incidents, risks, actions, training, equipment, sub-contractors, workforce hours, permits, job safety analyses, talks, monitoring results, health checks, chemicals, waste, quality problems and measurements | `POST .../records` with the matching `kind`, linked to the site |
 | Removing any of those | the server copy is removed too |
 | Anything entered while the server was unreachable | queued locally, pushed on the next sign-in or from **Credits & Billing → Sync now** |
 | Signing in on a second device | `GET .../sync` pulls the organisation's sites and records down, deletions included, so the register reads the same everywhere |
@@ -133,7 +133,7 @@ any site on the internet make authenticated calls with a signed-in user's cookie
 | `POST`/`DELETE` | `/api/orgs/:orgId/members` | admin |
 | `GET` | `/api/orgs/:orgId/audit` | admin |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/api/orgs/:orgId/sites` | member (delete: admin) |
-| `GET`/`POST`/`DELETE` | `/api/orgs/:orgId/records` | member |
+| `GET`/`POST`/`PATCH`/`DELETE` | `/api/orgs/:orgId/records` | member |
 | `GET`/`POST` | `/api/orgs/:orgId/reports`, `/reports/:id/submit` | member |
 | `POST` | `/api/screenings` | **anyone, no account** |
 | `GET` | `/api/orgs/:orgId/screenings` | admin |

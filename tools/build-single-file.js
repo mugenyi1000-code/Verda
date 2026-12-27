@@ -25,13 +25,14 @@ const css = read("styles.css").replace(/url\("\.\/img\/([\w-]+)\.webp"\)/g, (_, 
 let appJs = read("app.js");
 const dataJs = read("data.js");
 const aiJs = read("ai.js");
+const ehsqJs = read("ehsq.js");
 const apiJs = read("api.js");
 const qrJs = read("qr.js");
 
 // Inlining a file inside <script> means any literal closing tag in it — even in
 // a comment — ends the script early and breaks the whole bundle, with a syntax
 // error that points nowhere near the cause. Catch it at build time instead.
-for (const [name, src] of [["app.js", appJs], ["data.js", dataJs], ["ai.js", aiJs], ["api.js", apiJs], ["qr.js", qrJs]]) {
+for (const [name, src] of [["app.js", appJs], ["data.js", dataJs], ["ai.js", aiJs], ["ehsq.js", ehsqJs], ["api.js", apiJs], ["qr.js", qrJs]]) {
   if (/<\/script/i.test(src)) {
     console.error(`build: ${name} contains a literal </script, which would end the inlined tag early`);
     process.exit(1);
@@ -160,6 +161,9 @@ ${qrJs}
 </script>
 <script>
 ${dataJs}
+</script>
+<script>
+${ehsqJs}
 </script>
 <script>
 ${aiJs}

@@ -144,7 +144,16 @@
     training: { kind: "training", title: (t) => `${t.person} — ${t.course}`, on: (t) => t.completed },
     equipment: { kind: "equipment", title: (e) => e.assetId || e.id, on: (e) => e.lastInspected },
     subcontractors: { kind: "subcontractor", title: (sc) => sc.name, on: () => null },
-    workforce: { kind: "workforce", title: (w) => `${w.period} — ${w.employer || w.type}`, on: () => null }
+    workforce: { kind: "workforce", title: (w) => `${w.period} — ${w.employer || w.type}`, on: () => null },
+    permits: { kind: "permit", title: (p) => `${p.type}: ${p.work}`, on: (p) => p.start.slice(0, 10) },
+    jsas: { kind: "jsa", title: (j) => j.task, on: (j) => j.date },
+    talks: { kind: "talk", title: (t) => t.topic, on: (t) => t.date },
+    readings: { kind: "reading", title: (r) => `${r.parameter} at ${r.point}`, on: (r) => r.date },
+    healthChecks: { kind: "healthcheck", title: (c) => c.check, on: (c) => c.date },
+    chemicals: { kind: "chemical", title: (c) => c.name, on: () => null },
+    waste: { kind: "waste", title: (w) => w.stream, on: (w) => w.date },
+    ncrs: { kind: "ncr", title: (n) => n.item, on: (n) => n.date },
+    measurements: { kind: "measurement", title: (m) => m.name, on: (m) => m.date }
   };
 
   // The server's site id for a local client name, where one exists.
@@ -196,10 +205,29 @@
     Promise.resolve(push).catch(() => { item.pendingSync = true; save(); });
   }
 
+  /* The same row, changed after it was filed. A row still waiting to be sent
+     carries the change with it; one the server already has is patched. */
+  async function pushUpdate(listName, item) {
+    const def = RECORD_KINDS[listName];
+    if (!syncable() || !def || !item.serverId) return false;
+    const sent = JSON.stringify(item);
+    await api().records.update(state.org.id, item.serverId, {
+      status: item.status || null, severity: item.severity || item.priority || null,
+      occurredOn: def.on(item) || null, title: String(def.title(item) || "").slice(0, 200), payload: item
+    });
+    // Changed again while this was in the air: leave the flag for the next pass.
+    if (JSON.stringify(item) === sent) { delete item.pendingUpdate; save(); }
+    return true;
+  }
+  function queueUpdate(listName, item) {
+    item.pendingUpdate = true;
+    if (syncable() && item.serverId) pushUpdate(listName, item).catch(() => { /* flagged; the next sync retries */ });
+  }
+
   function pendingRows() {
     const out = [];
     if (state.clients) state.clients.forEach(c => { if (!c.serverId) out.push(["clients", c]); });
-    Object.keys(RECORD_KINDS).forEach(k => (state[k] || []).forEach(it => { if (!it.serverId) out.push([k, it]); }));
+    Object.keys(RECORD_KINDS).forEach(k => (state[k] || []).forEach(it => { if (!it.serverId || it.pendingUpdate) out.push([k, it]); }));
     return out;
   }
 
@@ -211,7 +239,8 @@
     let pushed = 0, failed = 0, reason = "";
     for (const [listName, item] of rows) {
       try {
-        if (listName === "clients") await pushClient(item); else await pushRecord(listName, item);
+        if (listName === "clients") await pushClient(item);
+        else { await pushRecord(listName, item); if (item.pendingUpdate) await pushUpdate(listName, item); }
         pushed++;
       } catch (err) {
         item.pendingSync = true;
@@ -257,6 +286,8 @@
       return null;
     }
     const mapped = toLocal(serverRow);
+    // A change made here that has not been sent yet is newer than the copy below.
+    if (i >= 0 && list[i].pendingUpdate) return null;
     if (i >= 0) {
       // Keep the local id: the rest of the app addresses rows by it.
       Object.assign(list[i], mapped, { serverId: serverRow.id });
@@ -302,7 +333,7 @@
              device as on the first. The columns beside it are what the server
              indexes on, and they win where they disagree. */
           const base = (row.payload && typeof row.payload === "object") ? { ...row.payload } : {};
-          delete base.id; delete base.serverId; delete base.pendingSync;
+          delete base.id; delete base.serverId; delete base.pendingSync; delete base.pendingUpdate;
           if (row.occurredOn) base.date = base.date || row.occurredOn;
           if (row.siteId) base.client = clientNameFor(row.siteId) || base.client;
           return base;
@@ -520,6 +551,9 @@
       risks: [],
       actions: [],
       training: [],
+      permits: [], jsas: [], talks: [],                       // permits & safe work
+      readings: [], healthChecks: [], chemicals: [], waste: [], // health & environment
+      ncrs: [], measurements: [],                             // quality
       monitors: [],           // practitioners and firms, with the capacities they registered
       screening: null,        // the free screening tool's working answers
       drill: null,            // the inspector drill in progress, or its result
@@ -534,7 +568,7 @@
   // Saved states from before these registers existed must not crash on load.
   if (!state.ui || typeof state.ui !== "object") state.ui = {};
   if (!state.docs || typeof state.docs !== "object") state.docs = {};
-  ["subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
+  ["permits", "jsas", "talks", "readings", "healthChecks", "chemicals", "waste", "ncrs", "measurements", "subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
 
   function load() {
     try {
@@ -552,6 +586,12 @@
 
   /* ---------------------------- ICONS (inline SVG, no external deps) ---------------------------- */
   const ICON_PATHS = {
+    // a hard hat
+    safework: '<path d="M4 16.5a8 8 0 0 1 16 0"/><path d="M2.5 16.5h19v2.5h-19z"/><path d="M9.8 9V5.5h4.4V9M9.8 5.5v6M14.2 5.5v6"/>',
+    // a pulse over a leaf
+    health: '<path d="M20 4c-9 0-15 3.5-15 10.5 0 1.7.5 3.2 1.3 4.5C15 19 20 14 20 4Z"/><path d="M3.5 21.5C6 16.5 9.5 12.5 14 10"/>',
+    // a rosette
+    quality: '<circle cx="12" cy="9" r="6"/><path d="m9.5 9 1.8 1.8L14.7 7.5"/><path d="M8.5 14.2 7 21.5l5-2.5 5 2.5-1.5-7.3"/>',
     drill: '<path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8 7.5 10 4.4-2 7.5-5.4 7.5-10v-6L12 2.5Z"/><path d="M12 8v4.5l3 1.8"/>',
     concerns: '<path d="M4 4.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8.5L7 20.5v-4H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M8 9h8M8 12.5h5"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -814,6 +854,9 @@
     { id: "audits", group: "monitor", label: () => T().audits, render: renderAudits },
     { id: "inspections", group: "monitor", label: () => T().inspections, render: renderInspections },
     { id: "records", group: "monitor", label: () => T().records, render: renderRecords },
+    { id: "safework", group: "monitor", label: () => T().safework, render: renderSafeWork },
+    { id: "health", group: "monitor", label: () => T().health, render: renderHealth },
+    { id: "quality", group: "monitor", label: () => T().quality, render: renderQuality },
     { id: "drill", group: "monitor", label: () => T().drill, render: renderDrill },
     { id: "concerns", group: "monitor", label: () => T().concerns, render: renderConcerns },
     { id: "maps", group: "monitor", label: () => T().maps, render: renderMaps },
@@ -888,10 +931,10 @@
   /* Which photograph heads which section (app/img). */
   const SECTION_PHOTO = Object.fromEntries(Object.entries({
     quarry: "risk maps solutions screening esia reporting",
-    inspector: "drill audits inspections incidents monitors actions checklists clients",
+    inspector: "safework drill audits inspections incidents monitors actions checklists clients",
     community: "concerns resources iec",
-    water: "toolbox records tor analytics",
-    factory: "training workflows skills supplies documents credits revenue plans"
+    water: "health toolbox records tor analytics",
+    factory: "quality training workflows skills supplies documents credits revenue plans"
   }).flatMap(([photo, ids]) => ids.split(" ").map(id => [id, photo])));
 
   /* Give every module page a photograph without touching 20 render functions:
@@ -1324,6 +1367,18 @@
     });
     latest.forEach(t => add("Training", "training", `${t.person} — ${t.course}`, t.client, t.expires));
     state.subcontractors.forEach(s => add("Insurance", "clients", `${s.name} — insurance`, s.client, s.insurance));
+    state.permits.filter(p => p.status === "Live").forEach(p =>
+      add("Permit to work", "safework", p.end < nowLocal() ? `${p.type}: expired and not closed` : `${p.type}: close out`, p.client, p.end.slice(0, 10)));
+    latestChecks().forEach(c => add("Health check", "health?tab=checks", `${c.person} — ${c.check}`, c.client, c.next));
+    state.chemicals.filter(c => c.sds).forEach(c => add("Safety data sheet", "health?tab=chemicals", `${c.name} — ask for a new sheet`, c.client, addMonths(c.sds, 60)));
+    state.waste.filter(w => isHazWaste(w) && !w.certificate).forEach(w =>
+      add("Waste", "health?tab=waste", `${w.stream} — disposal certificate missing`, w.client, addDays(w.date, 30)));
+    readingSeries().forEach(s => {
+      if (s.trend.state === "heading") add("Monitoring", "health", `${s.parameter} at ${s.point} is heading for its limit`, s.client, s.trend.date);
+      if (s.trend.state === "over") add("Monitoring", "health", `${s.parameter} at ${s.point} is outside its limit`, s.client, s.last.date);
+    });
+    state.ncrs.filter(n => n.status !== "Closed" && !n.cause).forEach(n =>
+      add("Quality", "quality", `${n.item} — find the cause`, n.client, addDays(n.date, 14)));
     concernRows().filter(c => c.status !== "resolved").forEach(c =>
       add("Community", "concerns", c.status === "new" ? "Concern waiting to be acknowledged" : "Concern waiting for an answer",
         c.site, addDays(c.createdAt, c.status === "new" ? 7 : 30)));
@@ -1764,7 +1819,7 @@
             <div class="free-card-icon">${icon("toolbox")}</div>
             <span class="badge badge-good">Free</span>
             <h3>Run the numbers</h3>
-            <p>${S.calculators.length} environmental, forestry and HSE calculators and ${S.converters.length}
+            <p>${S.calculators.length} safety, health, environment and quality calculators and ${S.converters.length}
               unit converters. Every factor is shown, editable, and states where its basis comes from.</p>
             <div class="free-card-go">Open the toolbox →</div>
           </a>
@@ -4125,21 +4180,7 @@
     return { label: `Valid — ${days}d`, status: "good", days };
   }
 
-  // A tiny, deliberately limited expression evaluator for calculator formulas.
-  // Only numbers, the named inputs, arithmetic, ceil/floor/log10/sqrt/min/max
-  // are accepted — anything else is rejected rather than executed.
-  function evalFormula(expr, vars) {
-    const allowed = /^[\d\s+\-*/().,a-zA-Z_]+$/;
-    if (!allowed.test(expr)) return null;
-    const fns = { ceil: Math.ceil, floor: Math.floor, round: Math.round, log10: Math.log10, sqrt: Math.sqrt, min: Math.min, max: Math.max, abs: Math.abs };
-    const names = Object.keys(vars).concat(Object.keys(fns));
-    const values = Object.keys(vars).map(k => Number(vars[k])).concat(Object.keys(fns).map(k => fns[k]));
-    try {
-      // eslint-disable-next-line no-new-func
-      const out = Function(...names, `"use strict"; return (${expr});`)(...values);
-      return Number.isFinite(out) ? out : null;
-    } catch (e) { return null; }
-  }
+  const evalFormula = VerdaEHSQ.evalFormula;
 
   // Whole numbers print whole — "18 toilets", not "18.0 toilets".
   //
@@ -6177,7 +6218,12 @@
         <p class="small">Where a factor depends on your permit, your grid or your national regulation, Verda asks you for it
           rather than supplying a default that would look authoritative and be wrong.</p>
       </div>
-      ${groups.map(g => `
+      <div class="form-row calc-find">
+        <label>Find a calculator<input type="search" data-find placeholder="e.g. noise, sling, compaction" /></label>
+        <label>Topic<select data-topic><option value="">All ${S.calculators.length} calculators</option>${groups.map(g => `<option>${esc(g)}</option>`).join("")}</select></label>
+      </div>
+      <p class="muted" data-none hidden>No calculator matches that. Try a shorter word.</p>
+      ${groups.map(g => `<div data-group="${esc(g)}">
         <h3 class="calc-group">${esc(g)}</h3>
         ${S.calculators.filter(c => c.group === g).map(c => `
           <div class="card calc-card" data-calc="${esc(c.id)}">
@@ -6196,7 +6242,27 @@
             </div>
             <div class="calc-out" data-out></div>
             ${c.note ? `<p class="muted small calc-note">${esc(c.note)}</p>` : ""}
-          </div>`).join("")}`).join("")}`;
+          </div>`).join("")}</div>`).join("")}`;
+
+    const find = panel.querySelector("[data-find]"), topic = panel.querySelector("[data-topic]");
+    const filter = () => {
+      const said = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let any = false;
+      panel.querySelectorAll("[data-group]").forEach(box => {
+        let shown = 0;
+        box.querySelectorAll("[data-calc]").forEach(el => {
+          const c = S.calculators.find(x => x.id === el.dataset.calc);
+          const text = `${c.name} ${c.group} ${c.basis} ${c.inputs.map(i => i.label).join(" ")}`.toLowerCase();
+          el.hidden = !((!topic.value || c.group === topic.value) && said.every(w => text.includes(w)));
+          if (!el.hidden) shown++;
+        });
+        box.hidden = !shown;
+        any = any || !!shown;
+      });
+      panel.querySelector("[data-none]").hidden = any;
+    };
+    find.addEventListener("input", filter);
+    topic.addEventListener("change", filter);
 
     S.calculators.forEach(c => {
       const card = panel.querySelector(`[data-calc="${c.id}"]`);
@@ -6220,6 +6286,12 @@
         // A negative quantity, headcount or duration is not a small number —
         // it is a typo. Computing from it produces a confident wrong answer,
         // which is the worst thing a compliance calculator can do.
+        const outOfRange = c.inputs.find(inp => vars[inp.key] < inp.min || vars[inp.key] > inp.max);
+        if (outOfRange) {
+          card.querySelector("[data-out]").innerHTML =
+            `<p class="calc-invalid">${esc(outOfRange.label)} must be between ${outOfRange.min} and ${outOfRange.max}. This method does not hold outside that range.</p>`;
+          return;
+        }
         const negative = c.inputs.filter(inp => vars[inp.key] < 0);
         if (negative.length) {
           card.querySelector("[data-out]").innerHTML =
@@ -6231,7 +6303,7 @@
           let badge = "";
           if (o.compare && o.compare.limit !== undefined && v !== null) {
             const over = o.compare.good === "lower" ? v > o.compare.limit : v < o.compare.limit;
-            badge = statusBadge(over ? "Above the limit you entered" : "Within the limit you entered", over ? "critical" : "good");
+            badge = statusBadge(over ? esc(o.compare.bad || "Above the limit you entered") : esc(o.compare.ok || "Within the limit you entered"), over ? "critical" : "good");
           }
           return `<div class="calc-result">
             <span class="calc-figure">${fmtNum(v)}</span>
@@ -6418,7 +6490,7 @@
         <div class="page-header">
           <div class="page-header-text">
             <h1>${T().toolbox}</h1>
-            <p class="muted">Free, no account. ${S.calculators.length} environmental, forestry and HSE calculators and
+            <p class="muted">Free, no account. ${S.calculators.length} safety, health, environment and quality calculators and
               ${S.converters.length} unit converters — the arithmetic a site officer does on the back of an envelope, done
               consistently and with its basis on screen.</p>
           </div>
@@ -6500,6 +6572,760 @@
         ? `<div class="grid grid-2">${results.map(r => card(r.suggest, `<p>${r.why}</p><p class="muted small">Matched: ${r.matched.join(", ")}</p>`)).join("")}</div>`
         : `<p class="muted">No strong matches yet — add more detail about the topics you work on.</p>`;
     });
+  }
+
+  /* ============= SAFE WORK · HEALTH & ENVIRONMENT · QUALITY ===============
+     The rules (what clashes, what trends, what counts as stable) are in
+     ehsq.js, where they are tested. This is only the screens. */
+
+  // The user's own clock, in the shape a datetime-local input uses.
+  const localTime = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const nowLocal = (hours) => localTime(Date.now() + (hours || 0) * 3600000);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+
+  /* One form builder for every register here.
+     f: {k, label, type, options, value, req, ph, min} */
+  function fieldHtml(f) {
+    const attr = `data-f="${f.k}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ""}`;
+    // `choose` is for answers that must be given, never assumed: "fit", "recycled".
+    const opts = () => (f.choose ? `<option value="">Choose</option>` : "") + f.options.map(o => {
+      const [v, label] = Array.isArray(o) ? o : [o, o];
+      return `<option value="${esc(v)}" ${String(v) === String(f.value) ? "selected" : ""}>${esc(label)}</option>`;
+    }).join("");
+    const input = f.type === "site" ? `<select ${attr}>${clientOptions()}</select>`
+      : f.type === "select" ? `<select ${attr}>${opts()}</select>`
+      : f.type === "area" ? `<textarea ${attr} rows="${f.rows || 2}">${esc(f.value || "")}</textarea>`
+      : `<input ${attr} type="${f.type || "text"}" ${f.type === "number" ? `step="any"` : ""} value="${esc(f.value === undefined ? "" : String(f.value))}" />`;
+    return `<label ${f.type === "area" ? `class="field-wide"` : ""}>${esc(f.label)}${f.req ? "" : ` <span class="muted">(optional)</span>`}${input}</label>`;
+  }
+  const formHtml = (fields) => `<div class="field-grid entry-form">${fields.map(fieldHtml).join("")}</div><p class="calc-invalid" role="alert" data-error hidden></p>`;
+
+  function formError(root, message, el) {
+    const box = root.querySelector("[data-error]");
+    box.textContent = message || "";
+    box.hidden = !message;
+    if (message && el) el.focus();
+    return null;
+  }
+  // The values, or null after saying what is missing.
+  function readForm(root, fields) {
+    const out = {};
+    for (const f of fields) {
+      const el = root.querySelector(`[data-f="${f.k}"]`), raw = el.value.trim();
+      if (f.type === "site" && !raw) return formError(root, "Add a site on the Clients page first. Every record belongs to a site.", el);
+      if (f.req && !raw) return formError(root, `Fill in "${f.label}".`, el);
+      if (f.type === "number" && raw && !Number.isFinite(Number(raw))) return formError(root, `"${f.label}" must be a number.`, el);
+      if (f.type === "number" && raw && f.min !== undefined && Number(raw) < f.min) return formError(root, `"${f.label}" cannot be less than ${f.min}.`, el);
+      out[f.k] = f.type === "number" ? (raw === "" ? null : Number(raw)) : raw;
+      if (f.type === "site") setCurrentClient(raw);
+    }
+    formError(root, "");
+    return out;
+  }
+  function addRow(list, row) {
+    state[list].push(row);
+    queuePush(list, row);
+    save();
+    return row;
+  }
+  function raiseAction(title, source, client, due, priority, extra) {
+    return addRow("actions", { id: uid("act"), title, source, client, owner: "", due, priority, status: "Open", created: today(), ...extra });
+  }
+
+  function downloadCsv(filename, columns, rows) {
+    // A leading = + - @ would run as a formula when a spreadsheet opens the file.
+    const cell = (v) => { const s = String(v ?? ""); return `"${(typeof v === "string" && /^[=+\-@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
+    return saveFile(filename, "\ufeff" + [columns.map(c => cell(c[0])), ...rows.map(r => columns.map(c => cell(c[1](r))))].map(r => r.join(",")).join("\r\n"), "text/csv");
+  }
+
+  /* A register: rows, a download and a way to remove a mistake. */
+  function registerTable(box, { list, title, columns, empty, label, rowClass, after }) {
+    const rows = state[list].slice().reverse();
+    box.innerHTML = `<div class="card"><div class="card-top"><h3>${esc(title)}</h3>
+        ${rows.length ? `<button class="btn btn-sm" data-csv>Download list</button>` : ""}</div>
+      ${rows.length ? `<div class="table-scroll"><table class="table"><thead><tr>${columns.map(c => `<th>${esc(c[0])}</th>`).join("")}<th></th></tr></thead>
+        <tbody>${rows.map(r => `<tr data-vdel-id="${esc(r.id)}" class="${rowClass ? rowClass(r) : ""}">${columns.map(c => `<td>${c[2] ? c[2](r) : esc(String(c[1](r) ?? "")) || "—"}</td>`).join("")}
+          <td class="row-actions">${removeBtn(label(r))}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="muted">${esc(empty)}</p>`}</div>`;
+    const csv = box.querySelector("[data-csv]");
+    if (csv) csv.addEventListener("click", () => downloadCsv(`Verda-${list}-${today()}.csv`, columns, state[list]));
+    wireRemove(box, list, r => `"${label(r)}"`, after);
+  }
+
+  /* Tabs that can be linked to: #/health?tab=waste */
+  function tabbedSection(main, section, title, lead, tabs) {
+    const asked = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
+    const first = tabs.find(t => t.id === asked) || tabs[0];
+    main.appendChild(h(`<section><div class="page-header"><div class="page-header-text"><h1>${esc(title)}</h1><p class="muted">${esc(lead)}</p></div></div>
+      ${state.clients.length ? "" : `<div class="card notice-card"><h3>Add your first site</h3><p>Records here belong to a site, so Verda needs one before it can save anything.</p><a class="btn btn-primary" href="#/clients">Add a site</a></div>`}
+      <div class="tabs">${tabs.map(t => `<button class="tab-btn ${t === first ? "active" : ""}" data-tab="${t.id}">${esc(t.label)}</button>`).join("")}</div>
+      <div data-panel></div></section>`));
+    const panel = main.querySelector("[data-panel]");
+    main.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => {
+      main.querySelectorAll(".tab-btn").forEach(x => x.classList.toggle("active", x === b));
+      // Keeps the link right without re-running the router. An embedded preview
+      // may refuse, and the tab still has to open.
+      try { history.replaceState(null, "", `#/${section}?tab=${b.dataset.tab}`); } catch (err) { /* the old link stays */ }
+      panel.innerHTML = "";
+      tabs.find(t => t.id === b.dataset.tab).render(panel);
+    }));
+    first.render(panel);
+  }
+
+  /* ---- Safe work ---- */
+  function renderSafeWork(main) {
+    tabbedSection(main, "safework", T().safework, "Check the danger before the work starts: permits that catch clashing jobs, step-by-step job safety, and a talk for this morning's crew.", [
+      { id: "permits", label: "Permits to work", render: permitsPanel },
+      { id: "jsa", label: "Job safety analysis", render: jsaPanel },
+      { id: "talk", label: "Toolbox talk", render: talkPanel }
+    ]);
+  }
+
+  function permitBadge(p) {
+    if (p.status === "Closed") return statusBadge("Closed", "neutral");
+    const now = nowLocal(), mins = (iso) => Math.round((new Date(iso) - new Date(now)) / 60000);
+    const span = (m) => m >= 2880 ? plural(Math.floor(m / 1440), "day") : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+    if (p.end <= now) return statusBadge("Expired, not closed", "critical");
+    if (p.start > now) return statusBadge(`Starts in ${span(mins(p.start))}`, "neutral");
+    return statusBadge(`Live, ${span(mins(p.end))} left`, mins(p.end) <= 60 ? "warning" : "good");
+  }
+
+  function permitsPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "type", label: "Kind of work", type: "select", options: S.permitToWorkTypes.map(t => t.type), req: true },
+      { k: "place", label: "Exact place", req: true, ph: "e.g. Crusher house, level 2" },
+      { k: "holder", label: "Person in charge of the work", req: true },
+      { k: "issuer", label: "Person issuing the permit", req: true },
+      { k: "crew", label: "People in the crew", type: "number", min: 1 },
+      { k: "start", label: "Starts", type: "datetime-local", value: nowLocal(), req: true },
+      { k: "end", label: "Ends", type: "datetime-local", value: nowLocal(8), req: true },
+      { k: "work", label: "What will be done", type: "area", req: true, ph: "e.g. Weld a new bracket on the feed chute" }
+    ];
+    panel.innerHTML = `<div data-live></div>
+      <div class="card" data-form><h3>Issue a permit</h3>${formHtml(fields)}
+        <fieldset class="checks" data-controls></fieldset><div data-gas></div><div data-clash aria-live="polite"></div>
+        <button class="btn btn-primary" data-issue>Issue permit</button></div>
+      <div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    form.querySelector("[data-issue]").before(form.querySelector("[data-error]"));
+    const kind = () => S.permitToWorkTypes.find(t => t.type === get("type").value);
+    const needsGas = () => kind().type.startsWith("Confined");
+    const draft = () => ({ id: "", type: kind().type, client: get("client").value, start: get("start").value, end: get("end").value });
+
+    function drawControls() {
+      const items = [...kind().key.split(/;\s*/), "Everyone in the crew has been briefed", "The emergency plan and first aid are ready"];
+      form.querySelector("[data-controls]").innerHTML = `<legend>Confirm each one on the spot, not from the office</legend>
+        ${items.map(t => `<label class="check"><input type="checkbox" value="${esc(t)}" /><span>${esc(t.charAt(0).toUpperCase() + t.slice(1))}</span></label>`).join("")}`;
+      form.querySelector("[data-gas]").innerHTML = needsGas() ? `<h4>Gas test before entry</h4><div class="field-grid entry-form">${E.GAS.map(g => `
+        <label>${esc(g.label)} (${esc(g.unit)})<input type="number" step="any" data-g="${g.key}" /></label>`).join("")}</div>
+        <p class="muted small">Oxygen must be 19.5 to 23.5%. Flammable gas must be below 10% LEL, hydrogen sulphide below 10 ppm and carbon monoxide below 35 ppm. Keep testing while people are inside.</p>` : "";
+    }
+    function drawClash() {
+      const hits = E.permitClashes(draft(), state.permits), box = form.querySelector("[data-clash]");
+      const typed = (box.querySelector("textarea") || {}).value || "";
+      box.innerHTML = hits.length ? `<div class="clash"><h4>${plural(hits.length, "clash", "clashes")} with work already permitted</h4>
+        <ul>${hits.map(c => `<li><strong>${esc(c.other.type)}</strong> at ${esc(c.other.place)}, held by ${esc(c.other.holder)}. ${esc(c.why)}</li>`).join("")}</ul>
+        <label>How will the two jobs be kept safe from each other?<textarea rows="2">${esc(typed)}</textarea></label></div>` : "";
+    }
+    ["client", "type", "start", "end"].forEach(k => get(k).addEventListener("change", () => { if (k === "type") drawControls(); drawClash(); }));
+
+    function printPermit(p) {
+      downloadHtml(`Permit-${p.ref}.html`, `<h1>Permit to work ${esc(p.ref)}</h1><table class="kv-table">${[
+        ["Kind of work", p.type], ["Site", p.client], ["Place", p.place], ["Work", p.work], ["In charge", p.holder], ["Issued by", p.issuer], ["Crew", p.crew || ""],
+        ["From", p.start.replace("T", " ")], ["Until", p.end.replace("T", " ")], ["Status", p.status], ...(p.gas ? [["Gas test", E.GAS.map(g => `${g.label} ${p.gas[g.key]} ${g.unit}`).join(", ")]] : []),
+        ...(p.coordination ? [["Working beside other jobs", p.coordination]] : []), ...(p.closed ? [["Closed", `${p.closed.replace("T", " ")} by ${p.closedBy}`]] : [])
+      ].map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(String(b))}</td></tr>`).join("")}</table>
+      <h3>Confirmed before the start</h3><ul>${p.controls.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+      <table><thead><tr><th>Crew member</th><th>Signature on</th><th>Signature off</th></tr></thead><tbody>${`<tr><td>&nbsp;</td><td></td><td></td></tr>`.repeat(Math.min(20, Math.max(4, p.crew || 0)))}</tbody></table>`);
+    }
+
+    function refresh() {
+      const open = state.permits.filter(p => p.status === "Live").sort((a, b) => a.end < b.end ? -1 : 1);
+      const live = panel.querySelector("[data-live]");
+      live.innerHTML = open.length ? `<div class="card"><h3>Open permits</h3><ul class="attention">${open.map(p => {
+        const n = E.permitClashes(p, state.permits).length;
+        return `<li><div><span class="tag">${esc(p.type)}</span><span class="attention-what">${esc(p.work)}<small>${esc(p.place)}, ${esc(p.client)}. In charge: ${esc(p.holder)}</small></span>
+          ${n ? statusBadge("Clash managed", "warning") : ""}${permitBadge(p)}
+          <button class="btn btn-sm" data-print="${esc(p.id)}">Print</button><button class="btn btn-sm btn-primary" data-close="${esc(p.id)}">Close out</button></div></li>`; }).join("")}</ul></div>` : "";
+      live.querySelectorAll("[data-print]").forEach(b => b.addEventListener("click", () => printPermit(state.permits.find(p => p.id === b.dataset.print))));
+      live.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => {
+        const p = state.permits.find(x => x.id === b.dataset.close), row = b.closest("li");
+        if (row.querySelector(".close-out")) return;
+        const box = h(`<div class="close-out"><label class="check"><input type="checkbox" /><span>Work has stopped, and all people and tools are out</span></label>
+          <label class="check"><input type="checkbox" /><span>Guards, isolations and the area are back to normal</span></label>
+          <label>Closed by<input type="text" value="${esc(p.holder)}" /></label><button class="btn btn-sm btn-primary">Confirm close out</button><p class="calc-invalid" role="alert" data-error hidden></p></div>`);
+        box.querySelector("button").addEventListener("click", () => {
+          const who = box.querySelector("input[type=text]").value.trim();
+          if (![...box.querySelectorAll("[type=checkbox]")].every(c => c.checked) || !who) return formError(box, "Tick both checks and say who is closing it.");
+          Object.assign(p, { status: "Closed", closed: nowLocal(), closedBy: who });
+          queueUpdate("permits", p); save(); refresh(); drawClash();
+        });
+        row.appendChild(box);
+      }));
+      registerTable(panel.querySelector("[data-list]"), {
+        list: "permits", title: "Permit register", empty: "No permits yet. Issue the first one above.", label: p => p.ref, after: refresh,
+        columns: [["Number", p => p.ref], ["Kind of work", p => p.type], ["Work", p => p.work], ["Site", p => p.client], ["In charge", p => p.holder],
+          ["From", p => p.start.replace("T", " ")], ["Until", p => p.end.replace("T", " ")], ["Status", p => p.status, permitBadge]]
+      });
+    }
+
+    form.querySelector("[data-issue]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      if (v.end <= v.start) return formError(form, "The permit must end after it starts.", get("end"));
+      if (v.end <= nowLocal()) return formError(form, "That end time has already passed.", get("end"));
+      const hours = (new Date(v.end) - new Date(v.start)) / 3600000;
+      if (kind().validity === "Shift" && hours > 12) return formError(form, `A ${kind().type.toLowerCase()} permit covers one shift, 12 hours at most. Issue a new one for the next shift.`, get("end"));
+      const boxes = [...form.querySelectorAll("[data-controls] input")], open = boxes.find(b => !b.checked);
+      if (open) return formError(form, "Every control must be confirmed before a permit can be issued.", open);
+      let gas = null;
+      if (needsGas()) {
+        gas = Object.fromEntries(E.GAS.map(g => [g.key, form.querySelector(`[data-g="${g.key}"]`).value]));
+        const bad = E.gasProblems(gas);
+        if (bad.length) return formError(form, `Nobody may enter. ${bad.join(". ")}.`, form.querySelector("[data-g]"));
+      }
+      drawClash();
+      const note = form.querySelector("[data-clash] textarea");
+      if (note && !note.value.trim()) return formError(form, "This job clashes with another. Say how both will be kept safe, or change the time.", note);
+      const ref = `PTW-${today().replace(/-/g, "").slice(2)}-${uid("").slice(1, 5).toUpperCase()}`;
+      addRow("permits", { id: uid("ptw"), ref, ...v, gas, coordination: note ? note.value.trim() : "", controls: boxes.map(b => b.value), status: "Live", issued: nowLocal() });
+      get("work").value = ""; get("place").value = "";
+      drawControls(); drawClash(); refresh();
+      panel.scrollIntoView({ block: "start" });
+    });
+    drawControls(); drawClash(); refresh();
+    // Countdowns move on by themselves, unless someone is half way through a close-out.
+    const timer = setInterval(() => {
+      if (!panel.isConnected || !panel.contains(form)) return clearInterval(timer);
+      if (!panel.querySelector(".close-out")) refresh();
+    }, 60000);
+  }
+
+  function jsaPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "task", label: "The job", req: true, ph: "e.g. Replace the conveyor belt" },
+      { k: "by", label: "Prepared by", req: true },
+      { k: "steps", label: "Steps, one on each line", type: "area", rows: 4, req: true, ph: "Isolate the power\nLift the old belt off with the crane\nWeld the new bracket" }
+    ];
+    let steps = null;   // the analysis being written
+    panel.innerHTML = `<div class="card" data-form><h3>Plan a job step by step</h3>
+      <p class="muted">Write the steps in plain words. Verda reads each one and suggests hazards and controls from its library of ${S.hazardLibrary.length}. Remove what does not apply and add what it missed: the crew knows the job best.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-find-hazards>Find the hazards</button><div data-steps></div></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    form.append(form.querySelector("[data-error]"));   // beside the button that was pressed
+    const groups = [...new Set(S.hazardLibrary.map(x => x.category))];
+    const picker = groups.map(g => `<optgroup label="${esc(g)}">${S.hazardLibrary.map((x, i) => x.category === g ? `<option value="${i}">${esc(x.hazard)}</option>` : "").join("")}</optgroup>`).join("");
+    const scale = (names, v) => `<option value="0">Choose</option>` + names.map((n, i) => `<option value="${i + 1}" ${i + 1 === v ? "selected" : ""}>${i + 1} ${esc(n)}</option>`).join("");
+    const entry = (x) => ({ hazard: x.hazard, category: x.category, controls: x.controls, l: 0, s: 0 });   // the crew rates it, not Verda
+
+    function draw() {
+      const box = form.querySelector("[data-steps]");
+      if (!steps) { box.innerHTML = ""; return; }
+      box.innerHTML = steps.map((st, i) => `<div class="jsa-step"><h4>${i + 1}. ${esc(st.text)}</h4>
+        ${st.hazards.length ? "" : `<p class="muted">Nothing in the library matched these words. Add the hazard yourself below.</p>`}
+        ${st.hazards.map((z, j) => { const band = riskBandFor(z.l * z.s); return `<div class="jsa-hazard" data-i="${i}" data-j="${j}">
+          <div class="jsa-top"><strong>${esc(z.hazard)}</strong>${z.l && z.s ? statusBadge(band.label + " risk", band.status) : statusBadge("Not rated", "neutral")}<button class="btn btn-ghost btn-sm" data-drop aria-label="Remove ${esc(z.hazard)}">✕</button></div>
+          <label>What we will do about it<textarea rows="2" data-c>${esc(z.controls)}</textarea></label>
+          <div class="form-row"><label>Likelihood with controls<select data-l>${scale(S.riskLikelihood, z.l)}</select></label><label>Severity<select data-s>${scale(S.riskSeverity, z.s)}</select></label></div></div>`; }).join("")}
+        <label>Add a hazard<select data-add="${i}"><option value="">Choose from the library</option>${picker}</select></label></div>`).join("")
+        + `<button class="btn btn-primary" data-save>Save this analysis</button>`;
+      box.querySelectorAll(".jsa-hazard").forEach(el => {
+        const st = steps[el.dataset.i], z = st.hazards[el.dataset.j];
+        el.querySelector("[data-c]").addEventListener("input", e => { z.controls = e.target.value; });
+        el.querySelector("[data-l]").addEventListener("change", e => { z.l = Number(e.target.value); draw(); });
+        el.querySelector("[data-s]").addEventListener("change", e => { z.s = Number(e.target.value); draw(); });
+        el.querySelector("[data-drop]").addEventListener("click", () => { st.hazards.splice(Number(el.dataset.j), 1); draw(); });
+      });
+      box.querySelectorAll("[data-add]").forEach(sel => sel.addEventListener("change", () => {
+        if (sel.value !== "") { steps[sel.dataset.add].hazards.push(entry(S.hazardLibrary[sel.value])); draw(); }
+      }));
+      box.querySelector("[data-save]").addEventListener("click", () => {
+        const v = readForm(form, fields);
+        if (!v) return;
+        const all = steps.flatMap(st => st.hazards);
+        if (!all.length) return formError(form, "Add at least one hazard first.");
+        const bad = all.find(z => !z.controls.trim());
+        if (bad) return formError(form, `Say what will be done about "${bad.hazard}".`);
+        const unrated = all.find(z => !z.l || !z.s);
+        if (unrated) return formError(form, `Rate the likelihood and severity of "${unrated.hazard}", with its controls in place.`);
+        const worst = Math.max(...all.map(z => z.l * z.s));
+        addRow("jsas", { id: uid("jsa"), client: v.client, task: v.task, by: v.by, date: today(), steps, worst, severity: riskBandFor(worst).label });
+        steps = null;
+        form.querySelector('[data-f="task"]').value = ""; form.querySelector('[data-f="steps"]').value = "";
+        draw(); refresh();
+      });
+    }
+    form.querySelector("[data-find-hazards]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      steps = v.steps.split("\n").map(x => x.trim()).filter(Boolean).map(text => {
+        const hit = E.suggestHazards(text, S.hazardLibrary, 3);
+        return { text, hazards: (hit.length ? hit : E.suggestHazards(v.task, S.hazardLibrary, 2)).map(entry) };
+      });
+      draw();
+    });
+
+    function print(j) {
+      downloadHtml(`JSA-${j.task.replace(/[^\w]+/g, "-").slice(0, 40)}.html`, `<h1>Job safety analysis: ${esc(j.task)}</h1><p>${esc(j.client)}, ${esc(j.date)}. Prepared by ${esc(j.by)}.</p>
+        <table><thead><tr><th>Step</th><th>Hazard</th><th>What we will do</th><th>Risk left</th></tr></thead><tbody>${j.steps.map((st, i) => st.hazards.map((z, k) =>
+          `<tr><td>${k ? "" : `${i + 1}. ${esc(st.text)}`}</td><td>${esc(z.hazard)}</td><td>${esc(z.controls)}</td><td>${riskBandFor(z.l * z.s).label}</td></tr>`).join("") || `<tr><td>${i + 1}. ${esc(st.text)}</td><td colspan="3">No hazard recorded</td></tr>`).join("")}</tbody></table>
+        <table><thead><tr><th>Crew member</th><th>Signature</th></tr></thead><tbody>${"<tr><td>&nbsp;</td><td></td></tr>".repeat(8)}</tbody></table>`);
+    }
+    function refresh() {
+      const box = panel.querySelector("[data-list]");
+      registerTable(box, { list: "jsas", title: "Saved analyses", empty: "None saved yet.", label: j => j.task, after: refresh,
+        columns: [["Job", j => j.task], ["Site", j => j.client], ["Date", j => j.date], ["Prepared by", j => j.by], ["Hazards", j => j.steps.reduce((n, st) => n + st.hazards.length, 0)],
+          ["Highest risk left", j => j.severity, j => statusBadge(esc(j.severity), riskBandFor(j.worst).status)],
+          ["Use it", () => "", j => `<button class="btn btn-sm" data-print="${esc(j.id)}">Print</button> <button class="btn btn-sm" data-risks="${esc(j.id)}" ${j.inRegister ? "disabled" : ""}>${j.inRegister ? "In risk register" : "Add to risk register"}</button>`]] });
+      box.querySelectorAll("[data-print]").forEach(b => b.addEventListener("click", () => print(state.jsas.find(j => j.id === b.dataset.print))));
+      box.querySelectorAll("[data-risks]").forEach(b => b.addEventListener("click", () => {
+        const j = state.jsas.find(x => x.id === b.dataset.risks);
+        j.steps.flatMap(st => st.hazards).forEach(z => addRow("risks", { id: uid("risk"), hazard: z.hazard, area: j.task, client: j.client, likelihood: z.l, severity: z.s, controls: z.controls, owner: j.by }));
+        j.inRegister = true; queueUpdate("jsas", j); save(); refresh();
+      }));
+    }
+    refresh();
+  }
+
+  /* What this site should talk about today, from what is happening on it. */
+  function talkSignals(client) {
+    const S = VERDA_SEED, E = VerdaEHSQ, here = (x) => !x.client || x.client === client, out = [];
+    const now = nowLocal();
+    state.permits.filter(p => p.status === "Live" && p.client === client && p.end > now).forEach(p =>
+      out.push({ category: E.permitHazard(p.type), weight: 3, reason: `${p.type} is permitted today at ${p.place}` }));
+    state.incidents.filter(i => i.client === client && daysUntil(i.date) >= -30).forEach(i => {
+      const hit = E.suggestHazards(`${i.desc} ${i.type}`, S.hazardLibrary, 1)[0];
+      if (hit) out.push({ category: hit.category, weight: 4, reason: `${i.type} on ${i.date}: ${i.desc.slice(0, 80)}` });
+    });
+    readingSeries().filter(s => s.client === client && ["over", "heading"].includes(s.trend.state)).forEach(s =>
+      out.push({ category: E.mediumHazard(s.medium), weight: 3, reason: `${s.parameter} at ${s.point} is ${s.trend.state === "over" ? "outside" : "heading for"} its limit` }));
+    state.actions.filter(a => here(a) && a.status !== "Closed" && daysUntil(a.due) < 0).forEach(a => {
+      const hit = E.suggestHazards(a.title, S.hazardLibrary, 1)[0];
+      if (hit) out.push({ category: hit.category, weight: 2, reason: `Overdue action: ${a.title}` });
+    });
+    return out;
+  }
+
+  function talkPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ, cats = [...new Set(S.hazardLibrary.map(x => x.category))];
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "leader", label: "Led by", req: true },
+      { k: "people", label: "Who was there, one name on each line", type: "area", rows: 4, req: true },
+      { k: "raised", label: "What the crew raised", type: "area", rows: 2 }
+    ];
+    panel.innerHTML = `<div class="card" data-talk aria-live="polite"></div><div class="card" data-form><h3>Record the talk</h3>${formHtml(fields)}
+      <button class="btn btn-primary" data-save>Save the talk</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), box = panel.querySelector("[data-talk]"), site = form.querySelector('[data-f="client"]');
+    const dayNo = Math.floor(Date.parse(today()) / 86400000);
+    let talk;
+    function draw(category) {
+      talk = E.pickTalk(category ? [{ category, weight: 1, reason: "" }] : talkSignals(site.value), S.hazardLibrary, dayNo);
+      const why = category ? [] : talk.reasons;
+      box.innerHTML = `<p class="tag">Today's talk${site.value ? ` for ${esc(site.value)}` : ""}</p><h2>${esc(talk.category)}</h2>
+        ${why.length ? `<p><strong>Why this one:</strong> ${why.slice(0, 3).map(esc).join(". ")}.</p>` : category ? "" : `<p class="muted">Nothing on site points to one topic today, so this is the next in the rotation.</p>`}
+        ${talk.hazards.map(z => `<h4>${esc(z.hazard)}</h4><ul class="checklist">${z.controls.split(/;\s*/).map(c => `<li>${esc(c.charAt(0).toUpperCase() + c.slice(1))}</li>`).join("")}</ul>`).join("")}
+        <h4>Ask the crew</h4><ul class="checklist"><li>Where could this happen here today?</li><li>Which of these controls is missing right now?</li><li>What would make us stop the job?</li></ul>
+        <div class="form-row"><label>Choose another topic<select data-cat>${cats.map(c => `<option ${c === talk.category ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+        <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`*Toolbox talk: ${talk.category}*\n\n${talk.hazards.map(z => `*${z.hazard}*\n${z.controls.split(/;\s*/).map(c => "• " + c).join("\n")}`).join("\n\n")}\n\nWhat would make us stop the job?`)}">Send on WhatsApp</a></div>`;
+      box.querySelector("[data-cat]").addEventListener("change", e => draw(e.target.value));
+    }
+    site.addEventListener("change", () => draw());
+    const refresh = () => registerTable(panel.querySelector("[data-list]"), { list: "talks", title: "Talks held", empty: "No talks recorded yet.", label: t => `${t.topic}, ${t.date}`, after: refresh,
+      columns: [["Date", t => t.date], ["Topic", t => t.topic], ["Site", t => t.client], ["Led by", t => t.leader], ["People", t => t.people.length], ["Raised by the crew", t => t.raised]] });
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      addRow("talks", { id: uid("talk"), date: today(), topic: talk.category, client: v.client, leader: v.leader, raised: v.raised, people: v.people.split(/[\n,]+/).map(x => x.trim()).filter(Boolean) });
+      form.querySelector('[data-f="people"]').value = ""; form.querySelector('[data-f="raised"]').value = "";
+      refresh();
+    });
+    draw(); refresh();
+  }
+
+  /* ---- Health and environment ---- */
+  function renderHealth(main) {
+    tabbedSection(main, "health", T().health, "Record a result once. Verda compares it with your limit, watches the trend and warns you before the limit is crossed.", [
+      { id: "monitoring", label: "Monitoring results", render: monitoringPanel },
+      { id: "checks", label: "Health checks", render: checksPanel },
+      { id: "chemicals", label: "Chemicals", render: chemicalsPanel },
+      { id: "waste", label: "Waste", render: wastePanel }
+    ]);
+  }
+
+  // Results for the same thing at the same place, oldest first.
+  function readingSeries() {
+    const by = new Map();
+    state.readings.forEach(r => {
+      const k = [r.client, r.medium, r.parameter, r.unit, r.point.toLowerCase()].join("|");
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(r);
+    });
+    return [...by.values()].map(rows => {
+      rows = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i).map(x => x.r);
+      const last = rows[rows.length - 1], lim = { min: last.min, max: last.max };
+      return { client: last.client, medium: last.medium, parameter: last.parameter, unit: last.unit, point: last.point, rows, last, lim, trend: VerdaEHSQ.trend(rows, lim) };
+    });
+  }
+  const TREND_COPY = {
+    over: () => ["Outside the limit", "critical"], heading: (t) => [`Heading for the limit, about ${t.date}`, "serious"],
+    near: () => ["Within 20% of the limit", "warning"], ok: () => ["Within the limit", "good"], none: () => ["No result", "neutral"]
+  };
+  const limitText = (lim, unit) => [lim.min !== null ? `min ${fmtNum(lim.min)}` : "", lim.max !== null ? `max ${fmtNum(lim.max)}` : ""].filter(Boolean).join(", ") + ` ${unit}`;
+
+  /* One line chart for both readings and quality measurements.
+     lines: [{v, label, kind}], bad: Set of indexes to mark. */
+  function lineChart(values, lines, bad, title) {
+    const W = 560, H = 210, L = 12, R = 96, T0 = 14, B = 16;
+    const all = [...values, ...lines.map(l => l.v)], lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * .08 || Math.abs(hi) * .1 || 1;
+    const x = (i) => values.length === 1 ? L + (W - L - R) / 2 : L + i * (W - L - R) / (values.length - 1);
+    const y = (v) => T0 + (hi + pad - v) / (hi - lo + 2 * pad) * (H - T0 - B);
+    // Labels that would sit on top of each other are pushed apart.
+    let prev = -99;
+    const labels = lines.map(l => ({ ...l, y: y(l.v) })).sort((a, b) => a.y - b.y).map(l => { prev = Math.max(l.y, prev + 16); return { ...l, ly: prev }; });
+    return `<svg class="chart line-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">
+      ${labels.map(l => `<line class="ln-${l.kind}" x1="${L}" x2="${W - R}" y1="${l.y.toFixed(1)}" y2="${l.y.toFixed(1)}"/><text class="ln-label" x="${W - R + 6}" y="${(l.ly + 4).toFixed(1)}">${esc(l.label)} ${esc(fmtNum(Number(l.v.toPrecision(4))))}</text>`).join("")}
+      <polyline points="${values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>
+      ${values.map((v, i) => `<circle class="${bad.has(i) ? "bad" : ""}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${bad.has(i) ? 5 : 3.2}"><title>${esc(fmtNum(v))}</title></circle>`).join("")}</svg>`;
+  }
+
+  function monitoringPanel(panel) {
+    const S = VERDA_SEED, E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "what", label: "What was measured", type: "select", req: true, options: S.monitoringParameters.map((p, i) => [i, `${p.medium}: ${p.parameter} (${p.unit})`]) },
+      { k: "point", label: "Where", req: true, ph: "e.g. Outfall 1, north fence, Musa's shift" },
+      { k: "date", label: "Date", type: "date", value: today(), req: true },
+      { k: "value", label: "Result", type: "number", req: true },
+      { k: "max", label: "Highest allowed", type: "number" },
+      { k: "min", label: "Lowest allowed", type: "number", ph: "pH, oxygen, chlorine" },
+      { k: "source", label: "Where the limit comes from", ph: "e.g. Discharge permit, condition 4" }
+    ];
+    panel.innerHTML = `<div data-series></div><div class="card" data-form><h3>Add a result</h3>${formHtml(fields)}
+      <p class="muted small">Verda does not know your permit, so it never fills in a limit for you. Enter it once and it is remembered for that place.</p>
+      <button class="btn btn-primary" data-save>Save result</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    const param = () => S.monitoringParameters[get("what").value];
+    // Same place, same thing: bring its limits back.
+    const recall = () => {
+      const p = param(), s = readingSeries().find(x => x.client === get("client").value && x.medium === p.medium && x.parameter === p.parameter && x.point.toLowerCase() === get("point").value.trim().toLowerCase());
+      if (s) { get("max").value = s.lim.max ?? ""; get("min").value = s.lim.min ?? ""; get("source").value = s.last.source || ""; }
+    };
+    ["client", "what", "point"].forEach(k => get(k).addEventListener("change", recall));
+
+    function refresh() {
+      const rank = { over: 0, heading: 1, near: 2, ok: 3, none: 4 };
+      const list = readingSeries().sort((a, b) => rank[a.trend.state] - rank[b.trend.state]);
+      const box = panel.querySelector("[data-series]");
+      box.innerHTML = list.length ? `<div class="grid grid-2">${list.map((s, i) => {
+        const [label, status] = TREND_COPY[s.trend.state](s.trend), bad = new Set(s.rows.map((r, j) => E.outside(r.value, s.lim) ? j : -1).filter(j => j >= 0));
+        const worry = ["over", "heading"].includes(s.trend.state);
+        return `<div class="card"><h3>${esc(s.parameter)}, ${esc(s.point)}</h3><p class="muted small">${esc(s.client)}. ${esc(s.medium)}</p>
+          <p><span class="calc-figure">${fmtNum(s.last.value)}</span> <span class="calc-unit">${esc(s.unit)}</span> on ${esc(s.last.date)} ${statusBadge(esc(label), status)}</p>
+          ${lineChart(s.rows.slice(-24).map(r => r.value), [...(s.lim.max !== null ? [{ v: s.lim.max, label: "Max", kind: "limit" }] : []), ...(s.lim.min !== null ? [{ v: s.lim.min, label: "Min", kind: "limit" }] : [])],
+            new Set([...bad].map(j => j - Math.max(0, s.rows.length - 24)).filter(j => j >= 0)), `${s.parameter} at ${s.point}: ${plural(s.rows.length, "result")}, latest ${s.last.value} ${s.unit}. ${label}.`)}
+          <p class="muted small">Limit: ${esc(limitText(s.lim, s.unit))}${s.last.source ? `, from ${esc(s.last.source)}` : ""}${bad.size ? `. ${bad.size} of ${s.rows.length} outside it` : ""}</p>
+          ${s.trend.state === "heading" ? `<p class="small">Based on the last ${Math.min(8, s.rows.length)} results continuing in a straight line. Act now, while there is time.</p>` : ""}
+          ${worry ? `<button class="btn btn-sm btn-primary" data-raise="${i}" ${s.last.raised ? "disabled" : ""}>${s.last.raised ? "Action raised" : "Raise an action"}</button>` : ""}</div>`; }).join("")}</div>` : "";
+      box.querySelectorAll("[data-raise]").forEach(b => b.addEventListener("click", () => {
+        const s = list[b.dataset.raise];
+        raiseAction(`Bring ${s.parameter} at ${s.point} back under control (${s.last.value} ${s.unit}, limit ${limitText(s.lim, s.unit)})`, "Monitoring result", s.client, addDays(today(), s.trend.state === "over" ? 3 : 14), "High");
+        s.last.raised = true; queueUpdate("readings", s.last); save(); refresh();
+      }));
+      registerTable(panel.querySelector("[data-list]"), { list: "readings", title: "All results", empty: "No results yet. Add the last few from your laboratory reports: from the fourth, Verda can see a trend.", label: r => `${r.parameter}, ${r.date}`, after: refresh,
+        columns: [["Date", r => r.date], ["Measured", r => r.parameter], ["Where", r => r.point], ["Site", r => r.client], ["Result", r => r.value, r => `${fmtNum(r.value)} ${esc(r.unit)}`],
+          ["Unit", r => r.unit], ["Min", r => r.min], ["Max", r => r.max], ["Limit from", r => r.source], ["Verdict", r => E.outside(r.value, r) ? "Outside" : "Within", r => E.outside(r.value, r) ? statusBadge("Outside", "critical") : statusBadge("Within", "good")]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      if (v.max === null && v.min === null) return formError(form, "Enter the limit this result must meet. Without one there is nothing to compare it with.", get("max"));
+      if (v.max !== null && v.min !== null && v.min >= v.max) return formError(form, "The lowest allowed must be below the highest allowed.", get("min"));
+      if (v.date > today()) return formError(form, "That date is in the future.", get("date"));
+      const p = param();
+      addRow("readings", { id: uid("rd"), client: v.client, medium: p.medium, parameter: p.parameter, unit: p.unit, point: v.point, date: v.date, value: v.value, min: v.min, max: v.max, source: v.source });
+      get("value").value = ""; refresh(); get("value").focus();
+    });
+    refresh();
+  }
+
+  const HEALTH_CHECKS = ["Hearing test (noise)", "Lung function (dust, fumes, silica)", "Hand-arm vibration check", "Skin check (chemicals, cement, oils)", "Blood test for metals (lead, mercury)", "Eyesight (drivers, crane operators)",
+    "Fitness for work at height", "Fitness for confined spaces", "Food handler check", "Radiation worker medical", "Before starting work", "Return to work after illness or injury", "On leaving the job"];
+  const latestChecks = () => {
+    const by = new Map();
+    state.healthChecks.forEach(c => { const k = `${c.client}|${c.person.toLowerCase()}|${c.check}`; if (!by.has(k) || by.get(k).date <= c.date) by.set(k, c); });
+    return [...by.values()].filter(c => c.next);
+  };
+  // Workplace readings over a limit, and the check the exposed crew should be having.
+  function checkGaps() {
+    const need = (p) => /noise/i.test(p) ? HEALTH_CHECKS[0] : /silica|dust|diesel|fume/i.test(p) ? HEALTH_CHECKS[1] : /vibration/i.test(p) ? HEALTH_CHECKS[2] : null;
+    const gaps = new Map();
+    readingSeries().filter(s => s.medium === "Occupational" && s.rows.some(r => VerdaEHSQ.outside(r.value, r))).forEach(s => {
+      const check = need(s.parameter);
+      if (check && !state.healthChecks.some(c => c.client === s.client && c.check === check && daysUntil(c.date) >= -365)) gaps.set(s.client + check, { client: s.client, check, parameter: s.parameter });
+    });
+    return [...gaps.values()];
+  }
+
+  function checksPanel(panel) {
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "person", label: "Person", req: true },
+      { k: "check", label: "Check", type: "select", options: HEALTH_CHECKS, req: true },
+      { k: "date", label: "Date done", type: "date", value: today(), req: true },
+      { k: "every", label: "Repeat after (months, 0 for never)", type: "number", value: 12, min: 0, req: true },
+      { k: "outcome", label: "Outcome", type: "select", choose: true, options: ["Fit", "Fit with restrictions", "Not fit for this work", "Waiting for the result"], req: true },
+      { k: "limits", label: "Restrictions the supervisor must know", ph: "e.g. No work above 85 dB(A)" }
+    ];
+    const gaps = checkGaps();
+    panel.innerHTML = `${gaps.length ? `<div class="card"><h3>People may be exposed without being checked</h3><ul class="attention">${gaps.map(g => `<li><div><span class="tag">${esc(g.client)}</span>
+        <span class="attention-what">${esc(g.parameter)} has been over its limit, and no "${esc(g.check)}" is recorded here in the past year.</span></div></li>`).join("")}</ul></div>` : ""}
+      <div class="card" data-form><h3>Record a health check</h3><p class="muted">Record whether the person is fit for the work and when the next check is due. Leave diagnoses and test results with the clinic: they are private to the worker.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-save>Save check</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    const due = (c) => { const d = dueStatus(c.next); return c.next ? statusBadge(d.label, d.status) : statusBadge("One time only", "neutral"); };
+    const refresh = () => registerTable(panel.querySelector("[data-list]"), { list: "healthChecks", title: "Health check register", empty: "No checks recorded yet.", label: c => `${c.person}, ${c.check}`, after: refresh,
+      columns: [["Person", c => c.person], ["Check", c => c.check], ["Site", c => c.client], ["Done", c => c.date],
+        ["Outcome", c => c.outcome, c => statusBadge(esc(c.outcome), c.outcome === "Fit" ? "good" : c.outcome.startsWith("Not") ? "critical" : "warning")], ["Restrictions", c => c.limits], ["Next due", c => c.next, due]] });
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      const { every, ...rest } = v;
+      addRow("healthChecks", { id: uid("hc"), ...rest, next: every ? addMonths(v.date, Math.round(every)) : "" });
+      panel.innerHTML = ""; checksPanel(panel);
+    });
+    refresh();
+  }
+
+  function chemicalsPanel(panel) {
+    const E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "name", label: "Product name on the label", req: true },
+      { k: "hazard", label: "Main hazard", type: "select", options: E.CHEM_CLASSES, choose: true, req: true },
+      { k: "area", label: "Where it is stored", req: true, ph: "e.g. Chemical store 1" },
+      { k: "qty", label: "Most ever kept", type: "number", min: 0 },
+      { k: "unit", label: "Unit", type: "select", options: ["litres", "kg", "cylinders", "drums"] , req: true },
+      { k: "sds", label: "Date on the safety data sheet", type: "date" },
+      { k: "use", label: "What it is used for" }
+    ];
+    panel.innerHTML = `<div data-clash aria-live="polite"></div><div class="card" data-form><h3>Add a chemical</h3>
+      <p class="muted">Use section 2 of the safety data sheet to choose the main hazard. If it has two, add the more dangerous one.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-save>Add chemical</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    const sheet = (c) => !c.sds ? statusBadge("No sheet", "critical") : daysUntil(addMonths(c.sds, 60)) < 0 ? statusBadge("Over 5 years old", "warning") : statusBadge(esc(c.sds), "good");
+    function refresh() {
+      const hits = E.chemClashes(state.chemicals), box = panel.querySelector("[data-clash]");
+      box.innerHTML = hits.length ? `<div class="card clash"><h3>${plural(hits.length, "dangerous pair")} stored together</h3><ul>${hits.map(c => `<li><strong>${esc(c.a.name)}</strong> and <strong>${esc(c.b.name)}</strong> in ${esc(c.a.area)}: ${esc(c.why)}.</li>`).join("")}</ul>
+        <button class="btn btn-sm btn-primary" data-raise>Raise ${plural(hits.length, "action")} to separate them</button></div>` : "";
+      const raise = box.querySelector("[data-raise]");
+      if (raise) raise.addEventListener("click", () => {
+        hits.forEach(c => { const title = `Separate ${c.a.name} from ${c.b.name} in ${c.a.area}: ${c.why}`;
+          if (!state.actions.some(a => a.title === title && a.status !== "Closed")) raiseAction(title, "Risk assessment", c.a.client, addDays(today(), 1), "High"); });
+        raise.disabled = true; raise.textContent = "Actions raised";
+      });
+      registerTable(panel.querySelector("[data-list]"), { list: "chemicals", title: "Chemical register", empty: "No chemicals listed yet.", label: c => c.name, after: refresh,
+        columns: [["Product", c => c.name], ["Main hazard", c => c.hazard], ["Stored in", c => c.area], ["Site", c => c.client], ["Most kept", c => c.qty === null ? "" : `${fmtNum(c.qty)} ${c.unit}`], ["Used for", c => c.use], ["Safety data sheet", c => c.sds || "None", sheet]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      addRow("chemicals", { id: uid("ch"), ...v });
+      ["name", "hazard", "qty", "sds", "use"].forEach(k => { form.querySelector(`[data-f="${k}"]`).value = ""; });
+      refresh();
+    });
+    refresh();
+  }
+
+  const isHazWaste = (w) => ["Hazardous", "Special"].includes(w.class);
+  const WASTE_ROUTES = ["Reused", "Recycled", "Composted", "Energy recovered", "Treated", "Landfilled", "Incinerated", "Tailings or waste rock facility"];
+  function wastePanel(panel) {
+    const S = VERDA_SEED, classOf = (name) => S.wasteStreamLibrary.find(w => w.stream === name);
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "stream", label: "Waste", type: "select", options: S.wasteStreamLibrary.map(w => [w.stream, `${w.stream} (${w.class.toLowerCase()})`]), req: true },
+      { k: "kg", label: "Weight (kg)", type: "number", min: 0.001, req: true },
+      { k: "date", label: "Date it left", type: "date", value: today(), req: true },
+      { k: "route", label: "What happened to it", type: "select", options: WASTE_ROUTES, choose: true, req: true },
+      { k: "carrier", label: "Who took it", req: true },
+      { k: "licence", label: "Their licence number" },
+      { k: "expiry", label: "Licence expires", type: "date" },
+      { k: "note", label: "Consignment note number" }
+    ];
+    panel.innerHTML = `<div data-stats></div><div class="card" data-form><h3>Record waste leaving the site</h3>${formHtml(fields)}<p class="muted small" data-hint></p>
+      <button class="btn btn-primary" data-save>Save transfer</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    const hint = () => { form.querySelector("[data-hint]").textContent = `Usual route for this waste: ${classOf(get("stream").value).route}.`; };
+    get("stream").addEventListener("change", hint);
+    function refresh() {
+      const mine = state.waste, sum = (f) => mine.filter(f).reduce((n, w) => n + w.kg, 0), total = sum(() => true);
+      const saved = sum(w => WASTE_ROUTES.indexOf(w.route) <= 2), open = mine.filter(w => isHazWaste(w) && !w.certificate).length;
+      panel.querySelector("[data-stats]").innerHTML = mine.length ? `<div class="grid grid-3">
+        ${statCard("health", "Sent off site", `${fmtNum(total / 1000)} t`, `${plural(mine.length, "transfer")}`)}
+        ${statCard("health", "Kept out of disposal", `${fmtNum(Math.round(saved / total * 1000) / 10)}%`, "Reused, recycled or composted")}
+        ${statCard("documents", "Certificates missing", open, open ? "Hazardous waste is your duty until you hold proof" : "Every hazardous load is accounted for", !!open)}</div>` : "";
+      const box = panel.querySelector("[data-list]");
+      registerTable(box, { list: "waste", title: "Waste transfer log", empty: "No transfers yet.", label: w => `${w.stream}, ${w.date}`, after: refresh,
+        columns: [["Date", w => w.date], ["Waste", w => w.stream], ["Class", w => w.class], ["Site", w => w.client], ["kg", w => w.kg], ["What happened", w => w.route], ["Carrier", w => w.carrier], ["Licence", w => w.licence], ["Note", w => w.note],
+          ["Disposal certificate", w => w.certificate || (isHazWaste(w) ? "Missing" : ""), w => w.certificate ? statusBadge("Held", "good") : isHazWaste(w) ? `<button class="btn btn-sm" data-cert="${esc(w.id)}">Mark as received</button>` : "—"]] });
+      box.querySelectorAll("[data-cert]").forEach(b => b.addEventListener("click", () => {
+        const w = state.waste.find(x => x.id === b.dataset.cert);
+        w.certificate = `Received ${today()}`; queueUpdate("waste", w); save(); refresh();
+      }));
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      const c = classOf(v.stream), row = { id: uid("w"), ...v, class: c.class };
+      if (isHazWaste(row) && !v.licence) return formError(form, "This is hazardous waste. Enter the carrier's licence number: handing it to an unlicensed carrier can make you liable.", get("licence"));
+      if (v.expiry && v.expiry < v.date) return formError(form, "The carrier's licence had expired on that date. Use a licensed carrier.", get("expiry"));
+      addRow("waste", row);
+      get("kg").value = ""; get("route").value = ""; get("note").value = ""; refresh();
+    });
+    hint(); refresh();
+  }
+
+  /* ---- Quality ---- */
+  function renderQuality(main) {
+    tabbedSection(main, "quality", T().quality, "Catch a problem once, find out why it happened, and prove it has not come back.", [
+      { id: "problems", label: "Quality problems", render: ncrPanel },
+      { id: "control", label: "Process control", render: spcPanel }
+    ]);
+  }
+
+  // Linked by a shared reference: local ids differ from one device to the next.
+  const ncrAction = (n) => state.actions.find(a => a.ref === n.ref);
+
+  function ncrPanel(panel) {
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "item", label: "What is wrong", req: true, ph: "e.g. Blocks from batch 14 are cracked" },
+      { k: "stage", label: "Where it was found", type: "select", options: ["Incoming material", "During the work", "Final check", "By the customer", "Paperwork"], req: true },
+      { k: "severity", label: "How serious", type: "select", options: ["Minor", "Major", "Critical"], req: true },
+      { k: "date", label: "Date found", type: "date", value: today(), req: true },
+      { k: "qty", label: "How many affected", type: "number", min: 0 },
+      { k: "fate", label: "What happens to them", type: "select", options: ["Hold until decided", "Rework", "Scrap", "Return to supplier", "Accept, with the client's agreement"], req: true },
+      { k: "cost", label: "Cost so far", type: "number", min: 0 }
+    ];
+    panel.innerHTML = `<div data-alert aria-live="polite"></div><div data-stats></div><div class="card" data-form><h3>Report a quality problem</h3>${formHtml(fields)}
+      <button class="btn btn-primary" data-save>Save problem</button></div><div data-open></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]");
+    const SEV = { Minor: "warning", Major: "serious", Critical: "critical" };
+
+    function investigate(n) {
+      const why = n.whys || [], act = ncrAction(n);
+      return `<details class="card ncr" data-ncr="${esc(n.id)}"><summary><strong>${esc(n.item)}</strong> ${statusBadge(n.severity, SEV[n.severity])} ${n.cause ? statusBadge("Cause found", "good") : statusBadge("Cause not found", "warning")}
+          <small>${esc(n.client)}, ${esc(n.date)}. ${esc(n.stage)}</small></summary>
+        <p class="muted">Ask why five times. Stop when the answer is something you can change, not a person's name.</p>
+        ${[0, 1, 2, 3, 4].map(i => `<label>${i + 1}. ${i ? "And why was that?" : "Why did it happen?"}<input type="text" data-why value="${esc(why[i] || "")}" /></label>`).join("")}
+        <label>So the real cause is<input type="text" data-cause value="${esc(n.cause || "")}" /></label>
+        ${act ? `<p>Fix: ${esc(act.title)} ${statusBadge(esc(act.status), act.status === "Closed" ? "good" : "warning")} <a href="#/actions">Open actions</a></p>`
+          : `<div class="field-grid entry-form"><label>What will stop it coming back<input type="text" data-fix /></label><label>Who<input type="text" data-who /></label><label>By when<input type="date" data-by value="${addDays(today(), 14)}" /></label></div>`}
+        <p class="calc-invalid" role="alert" data-error hidden></p>
+        <button class="btn btn-primary btn-sm" data-keep>Save</button> ${act && act.status === "Closed" && n.cause ? `<button class="btn btn-sm" data-done>The fix worked: close this problem</button>` : ""}</details>`;
+    }
+
+    function refresh(openId) {
+      const all = state.ncrs, open = all.filter(n => n.status !== "Closed"), cost = all.reduce((s, n) => s + (n.cost || 0), 0);
+      const back = VerdaEHSQ.repeats(all, today());
+      panel.querySelector("[data-alert]").innerHTML = back.length ? `<div class="card clash"><h3>The same kind of problem keeps coming back</h3><ul>${back.map(r => `<li>${esc(r.client)}: ${r.count} problems in 90 days, all found at "${esc(r.stage)}". Look for one shared cause.</li>`).join("")}</ul></div>` : "";
+      panel.querySelector("[data-stats]").innerHTML = all.length ? `<div class="grid grid-3">${statCard("quality", "Open problems", open.length, `${all.length} reported in total`, !!open.length)}
+        ${statCard("quality", "Cause not found", open.filter(n => !n.cause).length, "Aim to know the cause within 14 days")}
+        ${statCard("quality", "Cost of poor quality", fmtNum(cost), "In the currency you entered")}</div>` : "";
+      const box = panel.querySelector("[data-open]");
+      box.innerHTML = open.length ? `<h3 class="calc-group">Find the cause</h3>${open.slice().reverse().map(investigate).join("")}` : "";
+      box.querySelectorAll("[data-ncr]").forEach(el => {
+        const n = state.ncrs.find(x => x.id === el.dataset.ncr), val = (sel) => { const i = el.querySelector(sel); return i ? i.value.trim() : ""; };
+        el.open = n.id === openId;
+        el.querySelector("[data-keep]").addEventListener("click", () => {
+          const fix = val("[data-fix]"), cause = val("[data-cause]");
+          if (fix && !cause) return formError(el, "Name the cause first, so the fix is aimed at it.", el.querySelector("[data-cause]"));
+          Object.assign(n, { whys: [...el.querySelectorAll("[data-why]")].map(i => i.value.trim()), cause });
+          if (fix) raiseAction(fix, "Quality problem", n.client, val("[data-by]") || addDays(today(), 14), n.severity === "Minor" ? "Medium" : "High", { ref: n.ref, owner: val("[data-who]") });
+          queueUpdate("ncrs", n); save(); refresh(n.id);
+        });
+        const done = el.querySelector("[data-done]");
+        if (done) done.addEventListener("click", () => { n.status = "Closed"; n.closed = today(); queueUpdate("ncrs", n); save(); refresh(); });
+      });
+      registerTable(panel.querySelector("[data-list]"), { list: "ncrs", title: "Problem register", empty: "No problems reported yet.", label: n => n.item, after: () => refresh(),
+        columns: [["Date", n => n.date], ["Problem", n => n.item], ["Site", n => n.client], ["Found", n => n.stage], ["Serious", n => n.severity, n => statusBadge(n.severity, SEV[n.severity])], ["Affected", n => n.qty], ["Decision", n => n.fate], ["Cost", n => n.cost], ["Cause", n => n.cause], ["Status", n => n.status]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      const row = addRow("ncrs", { id: uid("ncr"), ref: uid("q") + Date.now().toString(36), ...v, status: "Open", whys: [], cause: "" });
+      ["item", "qty", "cost"].forEach(k => { form.querySelector(`[data-f="${k}"]`).value = ""; });
+      refresh(row.id);
+    });
+    refresh();
+  }
+
+  function spcPanel(panel) {
+    const E = VerdaEHSQ;
+    const fields = [
+      { k: "client", label: "Site", type: "site", req: true },
+      { k: "name", label: "What you measure", req: true, ph: "e.g. Bag weight, cube strength" },
+      { k: "unit", label: "Unit", req: true, ph: "e.g. kg" },
+      { k: "lsl", label: "Lowest acceptable", type: "number" },
+      { k: "usl", label: "Highest acceptable", type: "number" },
+      { k: "date", label: "Date", type: "date", value: today(), req: true },
+      { k: "values", label: "Measurements in the order they were taken", type: "area", rows: 3, req: true, ph: "50.1 50.3 49.8 50.0 50.2 (paste a column from a spreadsheet)" }
+    ];
+    panel.innerHTML = `<div data-charts></div><div class="card" data-form><h3>Add measurements</h3><p class="muted">Verda draws a control chart, tells normal variation from a real change, and says whether the process can meet the specification. It needs 5 measurements to start and about 20 to be sure.</p>
+      ${formHtml(fields)}<button class="btn btn-primary" data-save>Save measurements</button></div><div data-list></div>`;
+    const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
+    const series = () => {
+      const by = new Map();
+      state.measurements.forEach((m, i) => { const k = `${m.client}|${m.name.toLowerCase()}|${m.unit.toLowerCase()}`; if (!by.has(k)) by.set(k, []); by.get(k).push({ m, i }); });
+      return [...by.values()].map(rows => {
+        const sorted = rows.sort((a, b) => a.m.date < b.m.date ? -1 : a.m.date > b.m.date ? 1 : a.i - b.i).map(x => x.m), last = sorted[sorted.length - 1];
+        return { ...last, values: sorted.flatMap(m => m.values).slice(-60) };
+      });
+    };
+    const recall = () => { const s = series().find(x => x.client === get("client").value && x.name.toLowerCase() === get("name").value.trim().toLowerCase()); if (s) { get("unit").value = s.unit; get("lsl").value = s.lsl ?? ""; get("usl").value = s.usl ?? ""; } };
+    ["client", "name"].forEach(k => get(k).addEventListener("change", recall));
+
+    function verdict(r) {
+      const stable = !r.flags.size, out = [];
+      if (stable) out.push(["Stable: only normal variation", "good", "Do not adjust the process because of a single high or low result. That usually makes it worse."]);
+      else { const [i, why] = [...r.flags.entries()].sort((a, b) => a[0] - b[0])[0]; out.push(["Something changed", "critical", `First sign at measurement ${i + 1}: ${why}. Ask what was different then: material, machine, person, method or weather.`]); }
+      if (r.cpk === null) return out;
+      const cap = `Cpk ${r.cpk.toFixed(2)}`;
+      if (!stable) out.push([cap, "warning", "Capability means little until the process is stable. Fix the change first."]);
+      else if (r.cpk >= 1.33) out.push([`${cap}: comfortably within specification`, "good", ""]);
+      else if (r.cpk >= 1) out.push([`${cap}: only just capable`, "warning", "A small drift will produce rejects. Centre the process or reduce the variation."]);
+      else out.push([`${cap}: cannot reliably meet the specification`, "critical", "Rejects are to be expected, even with nobody making a mistake. The process itself has to change."]);
+      if (r.n < 20) out.push([`${r.n} measurements`, "neutral", "This is an early view. Confirm it when you have about 20."]);
+      return out;
+    }
+    function refresh() {
+      const box = panel.querySelector("[data-charts]");
+      box.innerHTML = series().map(s => {
+        const r = E.spc(s.values, s.lsl, s.usl);
+        if (!r) return `<div class="card"><h3>${esc(s.name)}, ${esc(s.client)}</h3><p class="muted">${plural(s.values.length, "measurement")} so far. Add ${5 - s.values.length} more to draw the chart.</p></div>`;
+        const v = verdict(r);
+        return `<div class="card"><h3>${esc(s.name)} (${esc(s.unit)}), ${esc(s.client)}</h3>
+          ${lineChart(s.values, [{ v: r.mean, label: "Average", kind: "mean" }, { v: r.ucl, label: "Upper", kind: "control" }, { v: r.lcl, label: "Lower", kind: "control" },
+            ...(s.usl !== null ? [{ v: s.usl, label: "Spec max", kind: "limit" }] : []), ...(s.lsl !== null ? [{ v: s.lsl, label: "Spec min", kind: "limit" }] : [])], new Set(r.flags.keys()), `Control chart for ${s.name}: ${r.n} measurements. ${v[0][0]}.`)}
+          <ul class="verdicts">${v.map(([label, status, text]) => `<li>${statusBadge(esc(label), status)} ${esc(text)}</li>`).join("")}${r.outOfSpec ? `<li>${statusBadge(`${r.outOfSpec} of ${r.n} outside specification`, "critical")}</li>` : ""}</ul></div>`;
+      }).join("");
+      registerTable(panel.querySelector("[data-list]"), { list: "measurements", title: "Measurements", empty: "No measurements yet.", label: m => `${m.name}, ${m.date}`, after: refresh,
+        columns: [["Date", m => m.date], ["Measured", m => m.name], ["Unit", m => m.unit], ["Site", m => m.client], ["Lowest acceptable", m => m.lsl], ["Highest acceptable", m => m.usl], ["Values", m => m.values.join(" ")]] });
+    }
+    form.querySelector("[data-save]").addEventListener("click", () => {
+      const v = readForm(form, fields);
+      if (!v) return;
+      if (v.lsl !== null && v.usl !== null && v.lsl >= v.usl) return formError(form, "The lowest acceptable must be below the highest.", get("lsl"));
+      const parts = v.values.split(/[\s;]+/).filter(Boolean), values = parts.map(Number), bad = parts.find((p, i) => !Number.isFinite(values[i]));
+      if (bad !== undefined) return formError(form, `"${bad}" is not a number. Put a space or a new line between measurements, and use a point for decimals.`, get("values"));
+      addRow("measurements", { id: uid("ms"), client: v.client, name: v.name, unit: v.unit, lsl: v.lsl, usl: v.usl, date: v.date, values });
+      get("values").value = ""; refresh();
+    });
+    refresh();
   }
 
   /* ============================ RESOURCES HUB ============================ */
@@ -6978,7 +7804,8 @@
       wireRemove(main, "actions", a => `"${a.title}"`, refresh);
 
       main.querySelectorAll(".act-status").forEach(sel => sel.addEventListener("change", () => {
-        state.actions.find(a => a.id === sel.dataset.id).status = sel.value;
+        const a = state.actions.find(x => x.id === sel.dataset.id);
+        a.status = sel.value; queueUpdate("actions", a);
         save(); refresh();
       }));
     }

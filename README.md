@@ -26,6 +26,10 @@ client relationship in-house.
 - **`docs/outreach-emails/`** — two pitch templates for converting an existing ESIA/ESMP client into a compliance care plan: one for just after a certificate is issued, one framed around the next renewal. Client details are `[brackets]`, filled in per client.
 - **`tools/build-single-file.js`** — bundles `app/` into `dist/verda-demo.html`, one self-contained file. It extracts the page shell from `app/index.html` rather than keeping its own copy, and fails the build if `init()` looks up an element the shell does not contain.
 - **`tools/check-build.js`** — smoke-tests the *built* file in a headless browser: that it renders at all, every section, all six jurisdictions, and the reporting screen. Run it after every build — passing against `app/` is not evidence the bundle works.
+- **`tools/check-ehsq.js`** — runs the safety, health, environment and quality rules and all 36 calculators in `app/ehsq.js` against answers worked out by hand. A calculator with no worked example fails the check.
+- **Permits & Safe Work** — permits to work that need every control confirmed, refuse confined-space entry on a bad or missing gas test, warn when two jobs clash in time at one site, and stay on Site Pulse until closed; job safety analysis that suggests hazards from the steps as typed; and a toolbox talk chosen from what is happening on the site.
+- **Health & Environment** — monitoring results against limits the user enters, with a forecast of when a rising result will cross; health checks with due dates (no diagnoses); a chemical register that spots products that must not share a store; and a waste log that chases missing disposal certificates.
+- **Quality** — problem reports with five whys, a cause, a linked action and repeat detection; and control charts with capability (Cpk) in plain words.
 - **`server/`** — the backend: Node 22, Fastify, PostgreSQL, four runtime dependencies. Real accounts, organisations with roles, tenant-isolated data, an immutable report history, an audit log, evidence-photograph storage, two-way sync, password reset and read-only share links for regulators, and a server-side Claude proxy so the API key never reaches a browser.. See `server/README.md`.
 - **The app works with or without it.** Set `window.VERDA_API` before `app.js` loads and sign-up, log-in, the client register, incidents, risks, actions, training, equipment, sub-contractors, workforce hours, AI section drafting and the screening tool all go through the server; leave it unset and everything runs in the browser exactly as before. Rows entered while the server is unreachable queue locally and push on the next sign-in, and changes made on another device — deletions included — come back down, so the register reads the same in the pit and in the office.
 - **Evidence photographs go somewhere that survives a cleared cache.** A generated report and its photographs upload with one button, as an immutable revision. Until that happens they live in this browser's storage, which is a few megabytes in total and empties the day someone clears it.
@@ -138,7 +142,7 @@ sub-sections in the sidebar:
   emergency, and mining and heavy industry — each with its interval, who must
   do it, and the basis for the requirement.
 
-  Plus **15 live calculators**: quantity in, the figure a standard or permit
+  Plus **51 live calculators**, searchable by word or topic: quantity in, the figure a standard or permit
   asks for out, updating as you type. Fuel and electricity to CO₂e, emissions
   intensity, waste volume to mass and diversion rate, abstraction against a
   permitted daily limit, water per person per day, any monitoring result

@@ -61,7 +61,10 @@ export async function freshApp() {
      second migration exists. */
   const dir = join(SRC, "migrations");
   for (const file of (await readdir(dir)).filter(f => f.endsWith(".sql")).sort()) {
-    await pool.query(await readFile(join(dir, file), "utf8"));
+    /* Postgres calls an unnamed column check <table>_<column>_check, and 005
+       drops it by that name. pg-mem numbers them instead, so name it here. */
+    await pool.query((await readFile(join(dir, file), "utf8"))
+      .replace("not null check (kind in", "not null constraint records_kind_check check (kind in"));
   }
 
   /* Photographs go to an in-memory driver: the tests prove the upload path,
