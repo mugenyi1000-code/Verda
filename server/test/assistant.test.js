@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import Anthropic from "@anthropic-ai/sdk";
 import { freshApp, clientFor, signUp } from "./helpers.js";
-import { setAiClient, TASK_COST } from "../src/routes/ai.js";
+import { setAiClient } from "../src/routes/ai.js";
 import { config } from "../src/config.js";
 
 const PNG = "iVBORw0KGgo=";
@@ -29,20 +29,20 @@ test("both copies of the instructions are the same", async () => {
   assert.equal(a, b, "run node tools/build-single-file.js");
 });
 
-test("papers go to the AI ahead of the question, and the answer comes back charged once", async (t) => {
+test("papers go to the AI ahead of the question, and the answer comes back free", async (t) => {
   const { call, me, sent, balance, url } = await setup(t, { records: [] });
   const before = await balance();
   const r = await call("POST", url("read"), { payload: { files: [{ file: 1, name: "a.png" }], vocab: {} }, files: [{ type: "image/png", data: PNG }, { type: "application/pdf", data: PNG }] });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.result, { records: [] });
-  assert.equal(r.body.balance, before - TASK_COST.read);
+  assert.equal(await balance(), before);
   assert.deepEqual(sent[0].messages[0].content.map(c => c.type), ["image", "document", "text"]);
   assert.equal(sent[0].output_config.format.type, "json_schema");
   assert.equal(sent[0].temperature, undefined);
   assert.equal((await call("GET", `/api/orgs/${me.orgId}/sync`)).body.records.length, 0, "nothing is filed by the AI");
 });
 
-test("a failure gives the credits back and says what happened", async (t) => {
+test("a failure costs nothing and says what happened", async (t) => {
   let mode;
   const { call, balance, url } = await setup(t, async () => {
     if (mode === "busy") throw new Anthropic.RateLimitError(429, {}, "busy", new Headers());
@@ -54,7 +54,7 @@ test("a failure gives the credits back and says what happened", async (t) => {
     mode = m;
     const r = await call("POST", url("audit"), { payload: { facts: [], items: [] } });
     assert.equal(r.body.status, status, m);
-    assert.match(r.body.error, /Nothing was charged/);
+    assert.ok(r.body.error.length > 10);
     assert.equal(await balance(), before, m);
   }
 });
@@ -94,4 +94,25 @@ test("one job at a time for a team, and the next one can start after it", async 
 test("a job and an audit are shared like any other record", async (t) => {
   const { call, me } = await setup(t, {});
   for (const kind of ["journey", "audit"]) assert.equal((await call("POST", `/api/orgs/${me.orgId}/records`, { kind, title: kind, payload: { step: "sign" } })).status, 201, kind);
+});
+
+test("free use has a daily limit for a person, whichever team they use, and for the server", async (t) => {
+  const { call, url, sent } = await setup(t, { answer: "ok" });
+  const was = [config.aiFreePerDay, config.aiDailyLimit];
+  t.after(() => { [config.aiFreePerDay, config.aiDailyLimit] = was; });
+  const ask = (u) => call("POST", u, { payload: { question: "hi" } });
+  config.aiFreePerDay = 2;
+  assert.deepEqual([(await ask(url("ask"))).status, (await ask(url("ask"))).status, (await ask(url("ask"))).status], [200, 200, 429]);
+  const second = (await call("POST", "/api/orgs", { name: "Second" })).body.id;
+  assert.equal((await ask(`/api/orgs/${second}/ai/tasks/ask`)).status, 429);
+  config.aiFreePerDay = 99; config.aiDailyLimit = 2;
+  assert.match((await ask(url("ask"))).body.error, /full for today/);
+  assert.equal(sent.length, 2);
+});
+
+test("one report is paid for once, however often it is sent", async (t) => {
+  const { call, me, balance } = await setup(t, {});
+  const before = await balance(), pay = () => call("POST", `/api/orgs/${me.orgId}/credits/spend`, { key: "report-rep_abc123", action: "reportDownload" });
+  await pay(); await pay();
+  assert.equal(await balance(), before - 55);
 });

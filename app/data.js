@@ -13225,6 +13225,6 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
   }
 ],
 
-  creditCosts: { aiDraft: 20, esiaSubmit: 50, auditAiSummary: 15 },
+  creditCosts: { aiDraft: 20, esiaSubmit: 50, auditAiSummary: 15, reportDownload: 55 },
   freeSignupCredits: 100
 };

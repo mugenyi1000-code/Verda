@@ -9,8 +9,10 @@ database, and a disk for evidence photographs, all in Frankfurt.
 You need a Render account with a payment card, and a Claude API key.
 
 1. **Get the Claude key.** Sign in at platform.claude.com, add billing, **set a
-   monthly spending limit**, and create an API key. Every new person gets 100 free
-   AI credits, and you pay Claude for what they use.
+   monthly spending limit**, and create an API key. The assistant is free to use and
+   customers pay to download the report, but you pay Claude for every job. Verda
+   stops at 30 jobs a day for a team and 300 in all (`AI_FREE_PER_DAY`,
+   `AI_DAILY_LIMIT`).
 2. **Create the site.** On Render choose **New > Blueprint**, connect GitHub, pick
    this repository, and choose the branch that holds the work (`main` is still
    empty). Render reads `render.yaml` and shows what it will create and the price.

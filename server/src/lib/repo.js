@@ -571,3 +571,12 @@ export async function audit({ orgId, userId, action, entity, entityId, detail, i
      JSON.stringify(detail || {}), ip || null]
   );
 }
+
+/* AI jobs started in the last day: by this team or person, and by everybody. */
+export async function assistantUse(orgId, userId) {
+  assertOrg(orgId);
+  const since = new Date(Date.now() - 24 * 3600_000);
+  const count = async (where, args) => Number((await one(
+    `select count(*)::int as n from audit_log where action = 'assistant.start' and created_at > $1${where}`, [since, ...args])).n);
+  return { mine: await count(" and (org_id = $2 or user_id = $3)", [orgId, userId]), all: await count("", []) };
+}

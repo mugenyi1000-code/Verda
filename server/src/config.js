@@ -33,6 +33,10 @@ export const config = {
   anthropicKey: process.env.ANTHROPIC_API_KEY || "",
   // Which Claude model does the work. One setting for drafting and the assistant.
   aiModel: process.env.AI_MODEL || "claude-opus-5-5",
+  // The assistant is free to use and Claude is not. AI jobs in any 24 hours: for
+  // one team or person, and for the whole server.
+  aiFreePerDay: Number(process.env.AI_FREE_PER_DAY || 30),
+  aiDailyLimit: Number(process.env.AI_DAILY_LIMIT || 300),
   sessionTtlDays: 30,
   // Free AI credits for a person's first organisation. They cost real money.
   signupCredits: Number(process.env.SIGNUP_CREDITS || 100),
@@ -92,8 +96,8 @@ export function assertProductionConfig() {
   if (config.env === "production" && !config.cookieSecure) {
     throw new Error("COOKIE_SECURE=1 is required in production — session cookies must not travel in clear");
   }
-  if (!Number.isInteger(config.signupCredits) || config.signupCredits < 0) {
-    throw new Error("SIGNUP_CREDITS must be a whole number, 0 or more");
+  for (const [name, n] of [["SIGNUP_CREDITS", config.signupCredits], ["AI_FREE_PER_DAY", config.aiFreePerDay], ["AI_DAILY_LIMIT", config.aiDailyLimit]]) {
+    if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number, 0 or more`);
   }
   if (config.env === "production" && config.allowedOrigins[0] === "http://localhost:8080") {
     throw new Error("APP_URL is not set — give it the https:// address people will open");

@@ -55,9 +55,10 @@ export const CREDIT_PACKS = [
   { sku: "credits_5000", name: "Scale pack", credits: 5000, usd: 175 }
 ];
 
-/* What the in-app generators cost. Section drafting with Claude is priced in
+/* What the in-app generators cost. The assistant itself is free: its report is
+   charged once, when it leaves Verda (reportDownload). Section drafting with Claude is priced in
    routes/ai.js. Must match app/data.js creditCosts. */
-export const CREDIT_COSTS = { aiDraft: 20, esiaSubmit: 50, auditAiSummary: 15 };
+export const CREDIT_COSTS = { aiDraft: 20, esiaSubmit: 50, auditAiSummary: 15, reportDownload: 55 };
 
 /* Operator-set prices in local currency, from the environment. Read lazily so
    a test can set the variable and a deployment can change it without a code

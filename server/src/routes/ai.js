@@ -45,7 +45,7 @@ export const setAiClient = (c) => { client = c; };
 
 /* ---- the assistant ---- */
 const Tasks = globalThis.VerdaTasks;
-export const TASK_COST = { read: 15, audit: 20, report: 20, ask: 2 };
+export const TASKS = ["read", "audit", "report", "ask"];
 const EFFORT = { read: "medium", audit: "high", report: "medium", ask: "low" };
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_FILES = 20;
@@ -58,14 +58,14 @@ const inFlight = new Set();
 
 export default async function aiRoutes(app) {
   app.get("/api/orgs/:orgId/ai", { preHandler: requireRole("viewer") }, async () =>
-    ({ ready: !!config.anthropicKey, costs: TASK_COST, maxFiles: MAX_FILES }));
+    ({ ready: !!config.anthropicKey, maxFiles: MAX_FILES }));
 
   /* Read papers, audit, report, answer. The instructions live here; the browser
      sends only the material. What comes back is a proposal the browser checks
      again and a person confirms: this route writes nothing to the registers. */
   app.post("/api/orgs/:orgId/ai/tasks/:task", { preHandler: requireRole("member"), bodyLimit: 32 * 1024 * 1024 }, async (req, reply) => {
     const { task } = req.params, { payload, files = [] } = req.body || {};
-    if (!Object.hasOwn(TASK_COST, task)) return reply.code(404).send({ error: "no such task" });
+    if (!TASKS.includes(task)) return reply.code(404).send({ error: "no such task" });
     if (!config.anthropicKey) return reply.code(503).send({ error: "The AI assistant is not switched on for this server yet." });
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return reply.code(400).send({ error: "payload is required" });
     if (JSON.stringify(payload).length > MAX_PAYLOAD_CHARS) return reply.code(413).send({ error: "That is too much material for one go. Choose a shorter period." });
@@ -78,11 +78,14 @@ export default async function aiRoutes(app) {
 
     if (inFlight.has(req.orgId)) return reply.code(429).send({ error: "Verda is already working on something for your team. Try again in a minute." });
     inFlight.add(req.orgId);
-    const cost = TASK_COST[task];
+    /* Free to the person, not to whoever runs the server. Written down before
+       the call, so a job that fails or is abandoned still counts. */
     try {
-      const balance = await repo.creditBalance(req.orgId);
-      if (balance < cost) { inFlight.delete(req.orgId); return reply.code(402).send({ error: `This needs ${cost} credits and you have ${balance}.`, balance, needed: cost }); }
-      await repo.addCredits(req.orgId, req.user.id, -cost, `assistant:${task}`);
+      const used = await repo.assistantUse(req.orgId, req.user.id);
+      const full = used.mine >= config.aiFreePerDay ? "You have used today's free AI. It opens again within 24 hours."
+        : used.all >= config.aiDailyLimit ? "Verda's free AI is full for today. It opens again within 24 hours." : "";
+      if (full) { inFlight.delete(req.orgId); return reply.code(429).send({ error: `${full} You can still work by hand.` }); }
+      await repo.audit({ orgId: req.orgId, userId: req.user.id, action: "assistant.start", entity: "assistant", entityId: task, ip: req.ip });
     } catch (err) { inFlight.delete(req.orgId); throw err; }
 
     /* Reading a stack of paper takes longer than most proxies wait in silence.
@@ -91,11 +94,8 @@ export default async function aiRoutes(app) {
        in the body as { error, status }. */
     const out = new PassThrough();
     const beat = setInterval(() => out.write(" "), HEARTBEAT_MS);
-    runTask({ req, task, prompt, files, cost })
-      .catch(async (err) => {
-        await repo.addCredits(req.orgId, req.user.id, cost, `refund: ${task} failed`).catch((e) => req.log.error({ err: e.message }, "refund failed"));
-        return failure(err, req);
-      })
+    runTask({ req, task, prompt, files })
+      .catch((err) => failure(err, req))
       .then((body) => out.end(JSON.stringify(body)))
       .finally(() => { clearInterval(beat); inFlight.delete(req.orgId); });
     return reply.type("application/json").send(out);
@@ -247,7 +247,7 @@ function checkFiles(task, files) {
 
 class TaskError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-async function runTask({ req, task, prompt, files, cost }) {
+async function runTask({ req, task, prompt, files }) {
   const response = await getClient().beta.messages.stream({
     model: config.aiModel,
     max_tokens: 64000,
@@ -265,26 +265,26 @@ async function runTask({ req, task, prompt, files, cost }) {
     detail: { model: response.model, stop: response.stop_reason, files: files.length,
       input_tokens: response.usage?.input_tokens, output_tokens: response.usage?.output_tokens }, ip: req.ip });
 
-  if (response.stop_reason === "refusal") throw new TaskError(422, "The AI declined to work on this. Nothing was charged.");
-  if (response.stop_reason === "max_tokens") throw new TaskError(413, "There was too much to finish in one go. Send fewer pages. Nothing was charged.");
-  if (response.stop_reason !== "end_turn") throw new TaskError(502, "The AI did not finish. Try again. Nothing was charged.");
+  if (response.stop_reason === "refusal") throw new TaskError(422, "The AI declined to work on this.");
+  if (response.stop_reason === "max_tokens") throw new TaskError(413, "There was too much to finish in one go. Send fewer pages.");
+  if (response.stop_reason !== "end_turn") throw new TaskError(502, "The AI did not finish. Try again.");
   let result;
   try { result = JSON.parse(response.content.filter(b => b.type === "text").map(b => b.text).join("")); }
-  catch { throw new TaskError(502, "The AI gave an answer Verda could not use. Try again. Nothing was charged."); }
-  return { result, creditsCharged: cost, balance: await repo.creditBalance(req.orgId) };
+  catch { throw new TaskError(502, "The AI gave an answer Verda could not use. Try again."); }
+  return { result };
 }
 
 function failure(err, req) {
   if (err instanceof TaskError) return { error: err.message, status: err.status };
   if (err instanceof Anthropic.AuthenticationError) {
     req.log.error("Anthropic rejected the server's API key");
-    return { error: "The AI assistant is not set up correctly on this server. Nothing was charged.", status: 503 };
+    return { error: "The AI assistant is not set up correctly on this server.", status: 503 };
   }
-  if (err instanceof Anthropic.RateLimitError) return { error: "The AI service is busy. Try again in a minute. Nothing was charged.", status: 429 };
+  if (err instanceof Anthropic.RateLimitError) return { error: "The AI service is busy. Try again in a minute.", status: 429 };
   if (err instanceof Anthropic.BadRequestError) {
     req.log.error({ err: err.message }, "bad request to Anthropic");
-    return { error: "The AI could not open one of those files. Try a clearer photograph. Nothing was charged.", status: 400 };
+    return { error: "The AI could not open one of those files. Try a clearer photograph.", status: 400 };
   }
   req.log.error({ err: err.message }, "assistant task failed");
-  return { error: "The AI service did not answer. Try again. Nothing was charged.", status: 502 };
+  return { error: "The AI service did not answer. Try again.", status: 502 };
 }

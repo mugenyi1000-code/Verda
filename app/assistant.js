@@ -37,9 +37,10 @@ function VerdaAssistant(ctx) {
     if (ctx.syncable()) {
       try {
         const s = await ctx.api().ai.status(st().org.id);
-        return s.ready ? (known = { key, kind: "server", costs: s.costs, pdf: true, images: s.maxFiles }) : none("The AI is not switched on for this server yet.");
+        return s.ready ? (known = { key, kind: "server", pdf: true, images: s.maxFiles }) : none("The AI is not switched on for this server yet.");
       } catch (err) { return { key, kind: "none", why: "The server is not answering, so the AI cannot be reached right now." }; }
     }
+    if (ctx.api() && ctx.api().isEnabled()) return { key, kind: "none", join: true, why: "The AI needs a free account, so your work is saved and safe." };
     try {
       const sample = window.claude && window.claude.use ? await window.claude.use("sample") : null;
       if (!sample) return none("No AI is connected here. It works once Verda is on its server, or on your private Claude page.");
@@ -79,7 +80,6 @@ function VerdaAssistant(ctx) {
     const body = { payload, files: await Promise.all((files || []).map(async f => ({ type: f.type, data: await base64(f.blob) }))) };
     if (signal && signal.aborted) throw new Stopped();
     const res = await ctx.api().ai.task(st().org.id, task, body);
-    if (typeof res.balance === "number") ctx.setCredits(res.balance);
     // The server cannot be called back once it has started; the answer is simply dropped.
     if (signal && signal.aborted) throw new Stopped();
     return res.result;
@@ -392,7 +392,7 @@ function VerdaAssistant(ctx) {
       const parts = [{ id: "summary", label: "Summary", text: j.report.summary }, ...j.report.sections, ...(j.needs.audit ? [{ id: "findings", label: "Audit findings", text: findingsOf(j).map(f => `${f.grade}: ${f.text}. ${f.note}`).join("\n") || "No findings were raised from the records." }] : []),
         ...(j.report.gaps.length ? [{ id: "gaps", label: "What is missing", text: j.report.gaps.join("\n") }] : [])].filter(p => String(p.text).trim());
       const rec = { id: uid("rep"), clientName: j.client, period: j.period, segments: parts.map(p => p.id), standard: std.id, standardName: std.shortName, date: new Date().toISOString(), photoCount: 0,
-        text: `${std.title}\nClient: ${j.client}\nPeriod: ${j.period}\nSigned by: ${name}\n\n${parts.map(p => `${p.label}\n${p.text}`).join("\n\n")}`,
+        jobId: j.id, text: `${std.title}\nClient: ${j.client}\nPeriod: ${j.period}\nSigned by: ${name}\n\n${parts.map(p => `${p.label}\n${p.text}`).join("\n\n")}`,
         full: { standardTitle: std.title, header: { signedBy: name }, headerDefs: [{ key: "signedBy", label: "Signed by" }], blocks, segmentData: Object.fromEntries(parts.map(p => [p.id, { [first]: p.text, inputs: {}, tables: {}, photos: [] }])), sectionLabels: Object.fromEntries(parts.map(p => [p.id, p.label])) } };
       st().reports.push(rec);
       j.reportId = rec.id;
@@ -413,8 +413,8 @@ function VerdaAssistant(ctx) {
   }
   const problemBox = (j) => j.problem ? `<div class="clash" role="alert"><h4>Verda stopped here</h4><p>${esc(j.problem)}</p></div>` : "";
   const working = (j, run) => `<div class="card working" role="status"><div class="working-mark" aria-hidden="true"><i></i><i></i><i></i></div><h2>${esc(run.label)}</h2><p>${esc(run.detail)}</p><p class="muted small">This can take a few minutes. You can use the rest of Verda while it works, but keep this window open. <span data-clock="${j.id}">0 s</span></p><button class="btn" data-stop>Stop</button></div>`;
-  const aiNote = (c) => c.kind === "server" ? `Uses your team's credits: reading ${c.costs.read} for each group of up to 5 papers, audit ${c.costs.audit}, report ${c.costs.report}. Nothing is charged if it fails.`
-    : c.kind === "page" ? "Verda asks Claude on your own Claude account. Claude will ask your permission the first time." : c.why;
+  const PRICE = S.creditCosts.reportDownload;
+  const aiNote = (c) => `Free to use. You pay only to download the report: ${PRICE} credits. ` + (c.kind === "server" || c.join ? "" : c.kind === "page" ? "Verda asks Claude on your own Claude account. Claude will ask your permission the first time." : c.why);
   const lastDay = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10);
   const nameSpan = (from, to) => from.slice(8) === "01" && to === lastDay(from.slice(0, 7)) ? from.slice(0, 7) : `${from} to ${to}`;
 
@@ -636,12 +636,18 @@ function VerdaAssistant(ctx) {
     const rep = st().reports.find(r => r.id === j.reportId), aud = st().audits.find(a => a.id === j.auditId);
     box.innerHTML = `<div class="card"><h2>Finished</h2><p>Signed by ${esc(j.signedBy)} on ${esc(j.closedAt.slice(0, 10))}.</p>
       ${j.audit ? VerdaVisuals.split("Audit results", ["Conforms", "Partially conforms", "Does not conform", "Not enough evidence"].map(k => [k.toLowerCase(), j.audit.results.filter(r => r.result === k).length, RESULT_MARK[k][1]])) : ""}
-      <div class="modal-actions">${rep ? `<button class="btn btn-primary" data-rep>Download the report</button>` : ""}${aud ? `<button class="btn" data-aud>Download the audit</button>` : ""}
+      <div class="modal-actions">${rep ? `<button class="btn btn-primary" data-rep>Download the report${ctx.owes(rep) ? ` (${PRICE} credits)` : ""}</button>` : ""}${aud ? `<button class="btn" data-aud>Download the audit</button>` : ""}
         ${findingsOf(j).length ? `<a class="btn" href="#/actions">See the actions</a>` : ""}<button class="btn" data-again>Start the next period</button></div>
+      ${rep && ctx.owes(rep) ? `<p class="muted small">${st().user ? "You pay once for this report. Downloading it again is free." : `Create a free account to download it. You get ${S.freeSignupCredits} credits to start.`}</p>` : ""}
       ${j.reportId && !rep ? `<p class="muted small">The report is kept on the device where it was signed.</p>` : ""}</div>
       ${rep ? `<div class="card"><details><summary><h3>Read the report</h3></summary><div class="report-preview">${ctx.buildReportHtml(rep, true)}</div></details></div>` : ""}<div class="card"><h3>The story of this job</h3>${timeline(j)}</div>`;
     const on = (q, fn) => { const e = box.querySelector(q); if (e) e.addEventListener("click", fn); };
-    on("[data-rep]", () => ctx.downloadHtml(`Verda-report-${j.client.replace(/\W+/g, "_")}-${j.period.replace(/\W+/g, "_")}.html`, ctx.buildReportHtml(rep)));
+    on("[data-rep]", () => {
+      if (!ctx.payForReport(rep)) return;
+      if (!j.events.some(e => e.what === "Report downloaded")) { log(j, "Report downloaded"); keep(j); }
+      ctx.downloadHtml(`Verda-report-${j.client.replace(/\W+/g, "_")}-${j.period.replace(/\W+/g, "_")}.html`, ctx.buildReportHtml(rep));
+      redraw();
+    });
     on("[data-aud]", () => ctx.downloadAudit(aud));
     on("[data-again]", () => { const from = addDays(j.to, 1), days = Math.max(27, (new Date(j.to) - new Date(j.from)) / 864e5), full = /^\d{4}-\d{2}$/.test(j.period); template = { ...j, from, to: full ? lastDay(from.slice(0, 7)) : addDays(from, days) }; st().ui.job = ""; redraw(true); });
   }
@@ -670,7 +676,7 @@ function VerdaAssistant(ctx) {
         : `<p class="muted">Ask in any language. Verda answers from this site's records and shows which ones it used.</p><div class="chips">${tries.map(x => `<button class="btn btn-sm" data-try>${esc(x)}</button>`).join("")}</div>`}
         ${asking ? `<div class="say say-verda"><p>Thinking <button class="btn btn-ghost btn-sm" data-stop>Stop</button></p></div>` : ""}</div>
       ${c.kind === "none" ? `<div class="clash"><h4>The AI is not connected</h4><p>${esc(c.why)}</p></div>` : `<form class="chat-form"><label class="sr-only" for="chat-q">Your question</label><textarea id="chat-q" rows="2" placeholder="Type your question"></textarea><button class="btn btn-primary" ${asking ? "disabled" : ""}>Ask</button></form>
-      <p class="muted small">AI can be wrong. In an emergency, call for help first. ${c.kind === "server" ? `Each question uses ${plural(c.costs.ask, "credit")}.` : "Uses your own Claude account."}</p>`}</div>`;
+      <p class="muted small">AI can be wrong. In an emergency, call for help first. ${c.kind === "server" ? "Asking is free." : "Uses your own Claude account."}</p>`}</div>`;
     const form = box.querySelector("form"), site = box.querySelector("[data-site]");
     if (site) site.addEventListener("change", () => { ctx.setCurrentClient(site.value); talk.length = 0; redraw(); });
     box.querySelectorAll("[data-try]").forEach(b => b.addEventListener("click", () => { if (form) { form.querySelector("textarea").value = b.textContent; form.querySelector("textarea").focus(); } }));
@@ -721,15 +727,10 @@ function VerdaAssistant(ctx) {
   /* -------------------------------- SECTION ------------------------------ */
   let tab = "job";
   function render(main) {
-    if (!st().user) {
-      main.appendChild(h(`<section><h1>${esc(T().assistant)}</h1><p class="muted">Photograph your papers. Verda files them, audits the site and writes the report.</p><div class="card"><h2>Log in to start</h2><p>Verda then asks what you need and does the work with you.</p><button class="btn btn-primary" data-login>Log in or sign up</button></div></section>`));
-      main.querySelector("[data-login]").addEventListener("click", () => ctx.openAuthModal("login"));
-      return;
-    }
     const asked = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
     if (["job", "ask", "history"].includes(asked)) tab = asked;
     const el = h(`<section class="assistant" data-job><div class="page-header"><div class="page-header-text"><h1>${esc(T().assistant)}</h1><p class="muted">Photograph your papers. Verda files them, audits the site and writes the report. You check and sign.</p></div></div>
-      <div class="tabs">${[["job", "Do a job"], ["ask", "Ask"], ["history", "History"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-view><p class="muted">One moment.</p></div></section>`);
+      <div class="tabs">${[["job", "Do a job"], ["ask", "Ask"], ["history", "History"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-join></div><div data-view><p class="muted">One moment.</p></div></section>`);
     main.appendChild(el);
     let turn = 0;
     redraw = async (top) => {
@@ -737,7 +738,9 @@ function VerdaAssistant(ctx) {
       const mine = ++turn, c = await connection();
       if (mine !== turn || !el.isConnected) return;
       el.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-      const view = el.querySelector("[data-view]");
+      const view = el.querySelector("[data-view]"), join = el.querySelector("[data-join]");
+      join.innerHTML = c.join ? `<div class="card"><h2>Create a free account to use the AI</h2><p>Using Verda is free. What you have entered here is kept.</p><div class="modal-actions"><button class="btn btn-primary" data-up>Sign up free</button><button class="btn" data-in>Log in</button></div></div>` : "";
+      if (c.join) { join.querySelector("[data-up]").addEventListener("click", () => ctx.openAuthModal("signup")); join.querySelector("[data-in]").addEventListener("click", () => ctx.openAuthModal("login")); }
       ({ job: () => jobView(view, c), ask: () => askView(view, c), history: () => historyView(view) })[tab]();
       if (top === true) { window.scrollTo(0, 0); const t = view.querySelector("h2"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
     };
@@ -748,7 +751,7 @@ function VerdaAssistant(ctx) {
   /* The dashboard's opening question. */
   function invite() {
     const open = st().journeys.filter(j => !j.closedAt).sort((a, b) => a.startedAt < b.startedAt ? 1 : -1)[0];
-    const el = h(`<div class="card invite"><div class="invite-text"><h2>${open ? `Carry on with ${esc(open.title)}?` : "What do you need today?"}</h2><p>${open ? `You stopped at: ${esc((STEPS.find(s => s[0] === open.step) || STEPS[0])[1])}.` : "Show Verda your papers. It files them, audits the site and writes the report. You check and sign."}</p></div>
+    const el = h(`<div class="card invite"><div class="invite-text"><h2>${open ? `Carry on with ${esc(open.title)}?` : "What do you need today?"}</h2><p>${open ? `You stopped at: ${esc((STEPS.find(s => s[0] === open.step) || STEPS[0])[1])}.` : "Show Verda your papers. It files them, audits the site and writes the report. Free to use: you pay only to download the report."}</p></div>
       <div class="modal-actions">${open ? `<button class="btn btn-primary" data-carry>Carry on</button><button class="btn" data-start>Start a new job</button>` : `<button class="btn btn-primary" data-start>Let Verda do it</button><button class="btn" data-ask>Ask a question</button>`}</div></div>`);
     const to = (t, id) => { tab = t; if (id !== undefined) { st().ui.job = id; save(); } location.hash = "#/assistant"; };
     el.querySelector("[data-start]").addEventListener("click", () => to("job", ""));

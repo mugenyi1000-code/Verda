@@ -162,12 +162,17 @@ falls back to the local deterministic template engine in `app/ai.js`.
 
 ## The assistant
 
-`POST /api/orgs/:orgId/ai/tasks/:task` runs one of `read` (15 credits), `audit`
-(20), `report` (20) or `ask` (2). `read` takes photographs, PDFs and text. The
+`POST /api/orgs/:orgId/ai/tasks/:task` runs one of `read`, `audit`,
+`report` or `ask`, free to the user. `read` takes photographs, PDFs and text. The
 prompt and the answer's shape are built here from `src/lib/tasks.js`, never taken
-from the browser. A failed job refunds its credits. Because a long job keeps the
+from the browser. Because a long job keeps the
 connection open, the status is always 200 and a failure is in the body as
 `{ "error", "status" }`.
+
+Payment comes when the report is first downloaded or shared: 55 credits
+(`reportDownload` in `lib/catalogue.js` and `app/data.js`), once per report. The
+report is built in the browser, so this is a till, not a lock. `AI_FREE_PER_DAY`
+and `AI_DAILY_LIMIT` cap what free use can cost you.
 
 `AI_MODEL` chooses the Claude model for drafting and the assistant. Tests use a
 stand-in for Claude; try real papers with a real key before relying on it.

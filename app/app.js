@@ -808,7 +808,7 @@
     if (!state.user) return 0;
     return state.credits[state.user.email] || 0;
   }
-  function spendCredits(amount, reason) {
+  function spendCredits(amount, reason, key) {
     if (!state.user) { alert("Log in first — free sign-up gives you " + VERDA_SEED.freeSignupCredits + " credits."); return false; }
     const bal = creditBalance();
     if (bal < amount) { alert(`Not enough credits. This action costs ${amount}, you have ${bal}. Visit Credits & Billing to top up.`); return false; }
@@ -816,10 +816,24 @@
     state.creditLedger.push({ id: uid("txn"), user: state.user.email, amount: -amount, reason, date: new Date().toISOString() });
     if (state.user.server && state.org) {
       const action = Object.keys(VERDA_SEED.creditCosts).find(k => VERDA_SEED.creditCosts[k] === amount);
-      state.pendingSpends.push({ key: crypto.randomUUID ? crypto.randomUUID() : uid("spend") + Date.now(), org: state.org.id, action, amount });
+      state.pendingSpends.push({ key: key || (crypto.randomUUID ? crypto.randomUUID() : uid("spend") + Date.now()), org: state.org.id, action, amount });
     }
     save();
     flushSpends();
+    return true;
+  }
+
+  /* The assistant's work is free to do and read. Its report is paid for once,
+     the first time it leaves Verda; after that it is the customer's. The key is
+     the report's own, so a retry or a second device cannot charge twice. */
+  const owes = (rec) => !!rec.jobId && !rec.paidAt;
+  function payForReport(rec) {
+    if (!owes(rec)) return true;
+    if (!state.user) { openAuthModal("signup"); return false; }
+    if (!spendCredits(VERDA_SEED.creditCosts.reportDownload, `Report download: ${rec.clientName}, ${rec.period}`, `report-${rec.id}`)) return false;
+    rec.paidAt = new Date().toISOString();
+    save();
+    renderTopbar();
     return true;
   }
 
@@ -862,8 +876,7 @@
   const assistant = () => theAssistant || (theAssistant = VerdaAssistant({
     state: () => state, S: VERDA_SEED, T, esc, icon, h, uid, save, today, addDays, addMonths, daysUntil, statusBadge, plural, fmtNum,
     syncable, api, queueUpdate, queuePush, addRow, raiseAction, obligations, concernRows, HEALTH_CHECKS, currentClient, setCurrentClient,
-    clientOptions, compressImage, dataUrlToBlob, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove,
-    setCredits: (n) => { state.credits[state.user.email] = n - unsentSpends(); save(); renderTopbar(); }
+    clientOptions, compressImage, dataUrlToBlob, payForReport, owes, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove
   }));
 
   const SECTIONS = [
@@ -1791,8 +1804,10 @@
             <a class="btn btn-invert" href="#/screening">${icon("screening")}Screen a project — free</a>
             <a class="btn btn-on-dark" href="#/dashboard" id="hero-signup">${T().signup}</a>
           </div>
-          <p class="hero-note">No account needed for screening, the monitor directory, or the calculators.</p>
+          <p class="hero-note">No account needed for screening, the monitor directory, the calculators${apiOn() ? "" : " or the Verda Assistant"}.</p>
         </div>
+
+        <div data-invite></div>
 
         <div class="proof-strip">
           ${proofFigures().map(f => `
@@ -1889,14 +1904,15 @@
 
         <div class="card notice-card" style="margin-top:22px">
           <h4>What this ${apiOn() ? "register" : "build"} is</h4>
-          <p class="small">${apiOn() ? "" : `This copy runs entirely in your browser: your data is saved on this device and goes
-            nowhere else. AI drafting, payments and sign-in are simulated here, and the app says so where it matters. `}The
+          <p class="small">${apiOn() ? "" : `This copy runs entirely in your browser: your data is saved on this device and leaves
+            it only when you ask the AI. Payments and sign-in are simulated here, and the app says so where it matters. `}The
             regulatory content is a starting register compiled from public sources, with a dated review cycle: verify every
             instrument and permit against the current law before relying on it.</p>
         </div>
       </section>
     `));
 
+    main.querySelector("[data-invite]").replaceWith(assistant().invite());
     ["hero-signup", "cta-signup", "sig-pulse"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("click", (e) => { e.preventDefault(); openAuthModal("signup"); });
@@ -3005,7 +3021,7 @@
         <td>${esc(r.period)}</td><td>${r.segments.length}</td><td>${r.photoCount || 0}</td><td>${r.date.slice(0, 10)}</td>
         <td class="row-actions">
           <button class="btn btn-ghost btn-sm" data-dl="${esc(r.id)}">.txt</button>
-          <button class="btn btn-ghost btn-sm" data-dlhtml="${esc(r.id)}">Full report</button>
+          <button class="btn btn-ghost btn-sm" data-dlhtml="${esc(r.id)}">Full report</button>${owes(r) ? `<small class="muted">${VERDA_SEED.creditCosts.reportDownload} credits, once</small>` : ""}
           ${syncable()
             ? (r.serverId
                 ? `<button class="btn btn-ghost btn-sm" data-share="${esc(r.id)}" title="Issue a read-only link for a regulator or lender">Share link</button>${photosWaiting(r) ? `
@@ -3018,12 +3034,16 @@
       const base = (r) => `${REPORT_FILE_PREFIX[r.standard] || "Verda-Reporting"}-${r.clientName.replace(/\s+/g, "_")}-${String(r.period).replace(/\s+/g, "_")}`;
       main.querySelectorAll("[data-dl]").forEach(btn => btn.addEventListener("click", () => {
         const r = state.reports.find(x => x.id === btn.dataset.dl);
+        if (!payForReport(r)) return;
         downloadText(`${base(r)}.txt`, r.text);
+        refreshList();
       }));
       main.querySelectorAll("[data-dlhtml]").forEach(btn => btn.addEventListener("click", () => {
         const r = state.reports.find(x => x.id === btn.dataset.dlhtml);
         if (!r.full) { alert("This report was generated before tables and photos were stored. Generate it again to get the full version."); return; }
+        if (!payForReport(r)) return;
         downloadHtml(`${base(r)}.html`, buildReportHtml(r));
+        refreshList();
       }));
       main.querySelectorAll("[data-keep]").forEach(btn => btn.addEventListener("click", async () => {
         const r = state.reports.find(x => x.id === btn.dataset.keep);
@@ -3046,7 +3066,8 @@
         }
       }));
       main.querySelectorAll("[data-share]").forEach(btn => btn.addEventListener("click", () => {
-        openShareModal(state.reports.find(x => x.id === btn.dataset.share));
+        const r = state.reports.find(x => x.id === btn.dataset.share);
+        if (payForReport(r)) { refreshList(); openShareModal(r); }
       }));
       wireRemove(main, "reports", r => `the ${r.standardName || "Verda"} report for ${r.clientName} (${r.period})`, () => {
         refreshList(); refreshPrior();
@@ -5684,6 +5705,7 @@
         </div>`}
         <div class="card"><h3>Cost per action</h3>
           <ul class="checklist">
+            <li>Verda Assistant — free to use. Downloading or sharing its report — ${VERDA_SEED.creditCosts.reportDownload} credits, once per report</li>
             <li>Verda Reporting AI draft — ${VERDA_SEED.creditCosts.aiDraft} credits</li>
             <li>ESIA processing submission — ${VERDA_SEED.creditCosts.esiaSubmit} credits</li>
             <li>Auto EHS / ESIA audit AI summary — ${VERDA_SEED.creditCosts.auditAiSummary} credits</li>
