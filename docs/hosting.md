@@ -35,7 +35,7 @@ Set these on Render under the service's **Environment** page.
 | Email | Verify your domain with Resend, then `MAIL_DRIVER=resend`, `MAIL_API_KEY`, `MAIL_FROM=Verda <no-reply@yourdomain.com>` |
 | Bank or mobile money | `MANUAL_PAYMENT_INSTRUCTIONS` (the text a buyer sees, `\n` for a new line) and `BILLING_EMAIL` |
 | Prices in local money | `VERDA_PRICES`, format in `server/.env.example` |
-| Fewer free credits | `SIGNUP_CREDITS=20`, or `0` |
+| Free credits for a new customer | Leave `SIGNUP_CREDITS` at 100. A report costs 55, so below 55 the first report is no longer free |
 
 When a transfer arrives, open the service's **Shell** page and run:
 
