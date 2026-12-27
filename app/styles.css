@@ -239,13 +239,36 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .notice-card { border-left: 3px solid var(--accent); background: var(--surface-2); }
 .notice-card p { margin: 6px 0 0; }
 
-/* ---- Sector grid ---- */
-.sector-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
-@media (max-width: 900px) { .sector-groups { grid-template-columns: 1fr; } }
-.sector-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 14px 16px; }
-.sector-group-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.sector-group-illus { width: 72px; height: 48px; flex-shrink: 0; }
-.sector-group-title { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 800; }
+/* ---- Sector gallery ----
+   Skipped until it is near the screen, so a phone fetches the photographs
+   only if someone scrolls to them. */
+.sector-groups { margin-bottom: 20px; content-visibility: auto; contain-intrinsic-size: auto 1250px; }
+.sector-group-title { margin: 22px 0 10px; font-size: 1rem; font-weight: 700; color: var(--text); }
+.sector-tiles { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 12px; }
+.sector-tile {
+  min-height: 208px; padding: 14px; border: 0; border-radius: var(--r-card); cursor: pointer; color: #fff; text-align: left; font: inherit;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; text-shadow: 0 1px 3px rgba(0,0,0,.55);
+  background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 74%, transparent) 34%, transparent 66%), var(--photo) center / cover no-repeat, var(--deep);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.sector-tile b { font-size: .95rem; line-height: 1.25; }
+.sector-tile small { font-size: .8rem; color: rgba(255,255,255,.88); }
+.sector-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-float); }
+.sector-tile:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
+@media (max-width: 1150px) {
+  .sector-tiles { grid-template-columns: 1fr 1fr; }
+  .sector-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .sector-tile { min-height: 160px; padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .sector-tile, .sector-tile:hover { transition: none; transform: none; } }
+.sector-banner { border-radius: var(--r-card); padding: 26px 24px; min-height: 180px; margin-bottom: 16px; color: #fff; display: flex; flex-direction: column; justify-content: flex-end;
+  background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 78%, transparent) 45%, transparent 100%), var(--photo) center / cover no-repeat, var(--deep); }
+.sector-banner h2 { margin: 0 0 4px; color: #fff; }
+.sector-banner p { margin: 0; color: rgba(255,255,255,.92); }
+.card-photo { display: block; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--photo) var(--focus, center) center / cover no-repeat, var(--deep); }
+.card-photo[data-photo="inspector"] { --focus: 80%; }
+.free-card .card-photo { margin: -22px -22px 18px; border-radius: 0; }
+
 .sector-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .sector-chip {
   border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
@@ -1098,6 +1121,28 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 [data-photo="community"] { --photo: var(--photo-community); }
 [data-photo="water"] { --photo: var(--photo-water); }
 [data-photo="factory"] { --photo: var(--photo-factory); }
+[data-photo="governance"] { --photo: url("./img/governance.webp"); }
+[data-photo="sector-agriculture"] { --photo: url("./img/sector-agriculture.webp"); }
+[data-photo="sector-construction"] { --photo: url("./img/sector-construction.webp"); }
+[data-photo="sector-education"] { --photo: url("./img/sector-education.webp"); }
+[data-photo="sector-energy"] { --photo: url("./img/sector-energy.webp"); }
+[data-photo="sector-finance"] { --photo: url("./img/sector-finance.webp"); }
+[data-photo="sector-foodbev"] { --photo: url("./img/sector-foodbev.webp"); }
+[data-photo="sector-healthcare"] { --photo: url("./img/sector-healthcare.webp"); }
+[data-photo="sector-hospitality"] { --photo: url("./img/sector-hospitality.webp"); }
+[data-photo="sector-mineral-processing"] { --photo: url("./img/sector-mineral-processing.webp"); }
+[data-photo="sector-mining-asm"] { --photo: url("./img/sector-mining-asm.webp"); }
+[data-photo="sector-mining-lsm"] { --photo: url("./img/sector-mining-lsm.webp"); }
+[data-photo="sector-oilgas"] { --photo: url("./img/sector-oilgas.webp"); }
+[data-photo="sector-publicsector"] { --photo: url("./img/sector-publicsector.webp"); }
+[data-photo="sector-quarrying"] { --photo: url("./img/sector-quarrying.webp"); }
+[data-photo="sector-retail"] { --photo: url("./img/sector-retail.webp"); }
+[data-photo="sector-telecom"] { --photo: url("./img/sector-telecom.webp"); }
+[data-photo="sector-textiles"] { --photo: url("./img/sector-textiles.webp"); }
+[data-photo="sector-timber"] { --photo: url("./img/sector-timber.webp"); }
+[data-photo="sector-transport"] { --photo: url("./img/sector-transport.webp"); }
+[data-photo="sector-water"] { --photo: url("./img/sector-water.webp"); }
+[data-photo="wildlife"] { --photo: url("./img/wildlife.webp"); }
 
 .hero-lg {
   background: linear-gradient(90deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 88%, transparent) 38%, color-mix(in srgb, var(--deep) 30%, transparent) 72%, transparent 100%),

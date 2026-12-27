@@ -953,23 +953,37 @@
   }
 
   /* Picture for each sector family on the dashboard's coverage grid. */
-  const SECTOR_GROUP_ILLUS = {
-    "Industrial & Manufacturing": "industry",
-    "Mining & Minerals": "mining",
-    "Energy, Resources & Construction": "energy",
-    "Services & Commerce": "services",
-    "Public, Health & Agriculture": "publichealth"
-  };
+  /* Every sector has its own photograph (app/img/sector-<id>.webp); the
+     factory one was already here. */
+  const sectorPhoto = (id) => id === "manufacturing" ? "factory" : `sector-${id}`;
+  function sectorGallery() {
+    const all = VERDA_SEED.industries;
+    return `<div class="sector-groups">${[...new Set(all.map(i => i.group))].map(group => {
+      const list = all.filter(i => i.group === group);
+      return `<h3 class="sector-group-title">${esc(group)}</h3><div class="sector-tiles" style="--n:${list.length}">${list.map(i =>
+        `<button class="sector-tile" data-photo="${esc(sectorPhoto(i.id))}" data-sector="${esc(i.id)}"><b>${esc(i.name)}</b><small>${i.checklist.length} checks</small></button>`).join("")}</div>`;
+    }).join("")}</div>`;
+  }
 
   /* Which illustration heads each module page. Dashboard is excluded — it
      leads with the hero and the pillar gallery instead. */
+  const PILLAR_PHOTO = { safety: "inspector", health: "sector-healthcare", environment: "water", people: "community", wildlife: "wildlife", governance: "governance" };
+
   /* Which photograph heads which section (app/img). */
   const SECTION_PHOTO = Object.fromEntries(Object.entries({
-    quarry: "risk maps solutions screening esia reporting",
-    inspector: "assistant safework drill audits inspections incidents monitors actions checklists clients",
+    quarry: "risk maps",
+    inspector: "assistant safework drill audits inspections incidents monitors actions",
     community: "concerns resources iec",
-    water: "health toolbox records tor analytics",
-    factory: "quality training workflows skills supplies documents credits revenue plans"
+    water: "toolbox analytics",
+    factory: "quality workflows",
+    governance: "records documents tor checklists reporting",
+    wildlife: "esia health",
+    "sector-construction": "screening",
+    "sector-energy": "solutions",
+    "sector-education": "training skills",
+    "sector-transport": "supplies",
+    "sector-publicsector": "clients",
+    "sector-finance": "credits revenue plans"
   }).flatMap(([photo, ids]) => ids.split(" ").map(id => [id, photo])));
 
   /* Give every module page a photograph without touching 20 render functions:
@@ -1836,7 +1850,7 @@
           <p>Most people arrive with one question. Answer it first, and decide about the rest afterwards.</p>
         </div>
         <div class="free-grid">
-          <a class="free-card" href="#/screening">
+          <a class="free-card" href="#/screening"><span class="card-photo" data-photo="sector-construction"></span>
             <div class="free-card-icon">${icon("screening")}</div>
             <span class="badge badge-good">Free</span>
             <h3>Do I need an ESIA?</h3>
@@ -1844,7 +1858,7 @@
               environmental submission it needs, which answer decided that, and the schedule to confirm it against.</p>
             <div class="free-card-go">Screen a project →</div>
           </a>
-          <a class="free-card" href="#/monitors">
+          <a class="free-card" href="#/monitors"><span class="card-photo" data-photo="inspector"></span>
             <div class="free-card-icon">${icon("monitors")}</div>
             <span class="badge badge-good">Free</span>
             <h3>Who can do the work?</h3>
@@ -1852,7 +1866,7 @@
               so a project that needs a study meets someone who can sign it.</p>
             <div class="free-card-go">Open the directory →</div>
           </a>
-          <a class="free-card" href="#/toolbox">
+          <a class="free-card" href="#/toolbox"><span class="card-photo" data-photo="sector-water"></span>
             <div class="free-card-icon">${icon("toolbox")}</div>
             <span class="badge badge-good">Free</span>
             <h3>Run the numbers</h3>
@@ -1869,7 +1883,7 @@
         </div>
         <div class="focus-grid">
           ${S.pillars.map(p => `
-            <a class="focus-card" href="#/${p.link}">${illustration(p.illus)}<h4>${p.name}</h4><p class="muted small">${p.blurb}</p></a>
+            <a class="focus-card" href="#/${p.link}"><span class="card-photo" data-photo="${PILLAR_PHOTO[p.illus]}"></span><h4>${p.name}</h4><p class="muted small">${p.blurb}</p></a>
           `).join("")}
         </div>
 
@@ -1879,19 +1893,7 @@
           <p>${S.industries.length} sectors, each with its own compliance checklist written for that industry —
             not a generic list with the industry's name on top.</p>
         </div>
-        <div class="sector-groups">
-          ${[...new Set(S.industries.map(i => i.group))].map(group => `
-            <div class="sector-group">
-              <div class="sector-group-header">
-                ${illustration(SECTOR_GROUP_ILLUS[group] || "industry", "sector-group-illus")}
-                <div class="sector-group-title">${esc(group)}</div>
-              </div>
-              <div class="sector-chips">
-                ${S.industries.filter(i => i.group === group).map(i =>
-                  `<button class="sector-chip" data-sector="${esc(i.id)}">${esc(i.name)}</button>`).join("")}
-              </div>
-            </div>`).join("")}
-        </div>
+        ${sectorGallery()}
 
         <div class="cta-band">
           <div>
@@ -1949,19 +1951,7 @@
           <div class="mk-eyebrow">Every sector</div>
           <h2>Jump into a sector checklist</h2>
         </div>
-        <div class="sector-groups">
-          ${[...new Set(VERDA_SEED.industries.map(i => i.group))].map(group => `
-            <div class="sector-group">
-              <div class="sector-group-header">
-                ${illustration(SECTOR_GROUP_ILLUS[group] || "industry", "sector-group-illus")}
-                <div class="sector-group-title">${esc(group)}</div>
-              </div>
-              <div class="sector-chips">
-                ${VERDA_SEED.industries.filter(i => i.group === group).map(i =>
-                  `<button class="sector-chip" data-sector="${esc(i.id)}">${esc(i.name)}</button>`).join("")}
-              </div>
-            </div>`).join("")}
-        </div>
+        ${sectorGallery()}
       </section>
     `));
     wireSectorChips(main);
@@ -5350,13 +5340,13 @@
     function industryPanel() {
       const c = COUNTRY();
       panel.innerHTML = `
+        <div class="sector-banner"><h2></h2><p id="chk-count"></p></div>
         <div class="card">
           <label>Sector
             <select id="chk-industry">${groups.map(g =>
               `<optgroup label="${esc(g)}">${VERDA_SEED.industries.filter(i => i.group === g).map(i =>
                 `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join("")}</optgroup>`).join("")}</select>
           </label>
-          <p class="muted small" id="chk-count"></p>
           <div id="chk-note"></div>
           <div id="chk-items"></div>
           <button class="btn" id="chk-download">Download checklist (.txt)</button>
@@ -5364,16 +5354,21 @@
       function load() {
         const ind = VERDA_SEED.industries.find(i => i.id === panel.querySelector("#chk-industry").value);
         const note = ind.countryNotes && ind.countryNotes[c.id];
+        const banner = panel.querySelector(".sector-banner");
+        banner.dataset.photo = sectorPhoto(ind.id);
+        banner.querySelector("h2").textContent = ind.name;
         panel.querySelector("#chk-count").textContent =
-          `${ind.checklist.length} items · ${esc(c.name)}. Tick as you verify — nothing is saved, this is a working sheet.`;
+          `${ind.checklist.length} items · ${c.name}. Tick as you verify — nothing is saved, this is a working sheet.`;
         panel.querySelector("#chk-note").innerHTML = note
           ? `<div class="guide-box"><p><strong>${esc(c.name)}:</strong> ${esc(note)}</p></div>` : "";
         panel.querySelector("#chk-items").innerHTML =
           `<ul class="checklist">${ind.checklist.map(i =>
             `<li><label><input type="checkbox"/> ${esc(i)}</label></li>`).join("")}</ul>`;
       }
+      const pick = panel.querySelector("#chk-industry");
+      if (VERDA_SEED.industries.some(i => i.id === state.ui.checklistIndustry)) pick.value = state.ui.checklistIndustry;
       load();
-      panel.querySelector("#chk-industry").addEventListener("change", load);
+      pick.addEventListener("change", () => { state.ui.checklistIndustry = pick.value; save(); load(); });
       panel.querySelector("#chk-download").addEventListener("click", () => {
         const ind = VERDA_SEED.industries.find(i => i.id === panel.querySelector("#chk-industry").value);
         const note = ind.countryNotes && ind.countryNotes[c.id];
