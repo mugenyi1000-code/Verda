@@ -24,6 +24,8 @@ export const config = {
     .split(",").map(s => s.trim()).filter(Boolean),
   cookieSecure: process.env.COOKIE_SECURE === "1",
   anthropicKey: process.env.ANTHROPIC_API_KEY || "",
+  // Which Claude model does the work. One setting for drafting and the assistant.
+  aiModel: process.env.AI_MODEL || "claude-opus-5-5",
   sessionTtlDays: 30,
   // A signup with no org gets this many drafting credits.
   signupCredits: 100,

@@ -186,7 +186,14 @@
        With no server configured this throws, and the caller falls back to the
        local deterministic template engine in ai.js. */
     ai: {
-      draft: (orgId, d) => call("POST", `/api/orgs/${orgId}/ai/draft`, d)
+      draft: (orgId, d) => call("POST", `/api/orgs/${orgId}/ai/draft`, d),
+      status: (orgId) => call("GET", `/api/orgs/${orgId}/ai`),
+      // The status line leaves before the work is done, so a failure is in the body.
+      task: async (orgId, task, d) => {
+        const res = await call("POST", `/api/orgs/${orgId}/ai/tasks/${task}`, d);
+        if (!res || res.error) throw new ApiError((res && res.error) || "The answer did not arrive in full. Try again.", (res && res.status) || 502, res);
+        return res;
+      }
     }
   };
 

@@ -153,7 +153,9 @@
     chemicals: { kind: "chemical", title: (c) => c.name, on: () => null },
     waste: { kind: "waste", title: (w) => w.stream, on: (w) => w.date },
     ncrs: { kind: "ncr", title: (n) => n.item, on: (n) => n.date },
-    measurements: { kind: "measurement", title: (m) => m.name, on: (m) => m.date }
+    measurements: { kind: "measurement", title: (m) => m.name, on: (m) => m.date },
+    audits: { kind: "audit", title: (a) => a.protocolName, on: (a) => a.date },
+    journeys: { kind: "journey", title: (j) => j.title, on: (j) => j.to }
   };
 
   // The server's site id for a local client name, where one exists.
@@ -163,26 +165,30 @@
   };
 
   async function pushClient(client) {
-    if (!syncable() || client.serverId) return false;
+    if (!syncable() || client.serverId || onTheWay.has(client)) return false;
+    onTheWay.add(client);
     const site = await api().sites.create(state.org.id, {
       name: client.name, country: client.country, industry: client.industry,
       location: client.site || null,
       meta: { plan: client.plan, nextVisit: client.nextVisit, permitExpiry: client.permitExpiry, status: client.status }
-    });
+    }).finally(() => onTheWay.delete(client));
     client.serverId = site.id;
     delete client.pendingSync;
     save();
     return true;
   }
 
+  const onTheWay = new Set();   // rows being sent now: a second pass must not file them twice
   async function pushRecord(listName, item) {
     const def = RECORD_KINDS[listName];
-    if (!syncable() || !def || item.serverId) return false;
+    if (!syncable() || !def || item.serverId || onTheWay.has(item)) return false;
     // A record whose site is still waiting (offline, or over the plan's limit)
     // waits with it. Sent alone it would be filed against no site, for good.
     const local = state.clients.find(c => c.name === item.client);
     if (local && !local.serverId) throw new Error(`"${item.client}" is not on the server yet`);
-    const rec = await api().records.create(state.org.id, {
+    onTheWay.add(item);
+    let rec;
+    try { rec = await api().records.create(state.org.id, {
       kind: def.kind,
       siteId: siteIdFor(item.client) || null,
       occurredOn: def.on(item) || null,
@@ -190,10 +196,12 @@
       severity: item.severity || item.priority || null,
       title: String(def.title(item) || "").slice(0, 200),
       payload: item
-    });
+    }); } finally { onTheWay.delete(item); }
     item.serverId = rec.id;
     delete item.pendingSync;
     save();
+    // Changed while it was in the air: send the change after it.
+    if (item.pendingUpdate) await pushUpdate(listName, item).catch(() => { /* flagged; the next sync retries */ });
     return true;
   }
 
@@ -201,7 +209,8 @@
   // failed push is a flag, never an error the user has to deal with mid-entry.
   function queuePush(listName, item) {
     if (!syncable()) return;
-    const push = listName === "clients" ? pushClient(item) : pushRecord(listName, item);
+    // Records filed while their site was still on its way go up behind it.
+    const push = listName === "clients" ? pushClient(item).then(syncPending) : pushRecord(listName, item);
     Promise.resolve(push).catch(() => { item.pendingSync = true; save(); });
   }
 
@@ -534,6 +543,7 @@
       esiaDrafts: [],
       esiaSubmissions: [],
       audits: [],
+      journeys: [],          // the assistant's jobs, each from first paper to signature
       records: [],
       supplies: JSON.parse(JSON.stringify(VERDA_SEED.ppeCatalog)),
       events: [
@@ -568,7 +578,7 @@
   // Saved states from before these registers existed must not crash on load.
   if (!state.ui || typeof state.ui !== "object") state.ui = {};
   if (!state.docs || typeof state.docs !== "object") state.docs = {};
-  ["permits", "jsas", "talks", "readings", "healthChecks", "chemicals", "waste", "ncrs", "measurements", "subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
+  ["permits", "jsas", "talks", "readings", "healthChecks", "chemicals", "waste", "ncrs", "measurements", "subcontractors", "workforce", "equipment", "pendingSpends", "drills", "docRecords", "geoLayers", "officerContacts", "monitors", "journeys", "audits"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
 
   function load() {
     try {
@@ -592,6 +602,7 @@
     health: '<path d="M20 4c-9 0-15 3.5-15 10.5 0 1.7.5 3.2 1.3 4.5C15 19 20 14 20 4Z"/><path d="M3.5 21.5C6 16.5 9.5 12.5 14 10"/>',
     // a rosette
     quality: '<circle cx="12" cy="9" r="6"/><path d="m9.5 9 1.8 1.8L14.7 7.5"/><path d="M8.5 14.2 7 21.5l5-2.5 5 2.5-1.5-7.3"/>',
+    assistant: '<path d="M6 2.5h8l4 4V12"/><path d="M6 2.5v19h5"/><path d="M13.5 2.5V7H18"/><path d="M9 11.5h5M9 15h2.5"/><path d="m17.5 13.5 1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z"/>',
     drill: '<path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8 7.5 10 4.4-2 7.5-5.4 7.5-10v-6L12 2.5Z"/><path d="M12 8v4.5l3 1.8"/>',
     concerns: '<path d="M4 4.5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8.5L7 20.5v-4H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M8 9h8M8 12.5h5"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -845,7 +856,18 @@
   }
 
   /* ---------------------------- NAV / SECTIONS -------------------------- */
+  /* The assistant files through the same doors as the person does. Built on
+     first use, when everything it is handed exists. */
+  let theAssistant = null;
+  const assistant = () => theAssistant || (theAssistant = VerdaAssistant({
+    state: () => state, S: VERDA_SEED, T, esc, icon, h, uid, save, today, addDays, addMonths, daysUntil, statusBadge, plural, fmtNum,
+    syncable, api, queueUpdate, queuePush, addRow, raiseAction, obligations, concernRows, HEALTH_CHECKS, currentClient, setCurrentClient,
+    clientOptions, compressImage, dataUrlToBlob, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove,
+    setCredits: (n) => { state.credits[state.user.email] = n - unsentSpends(); save(); renderTopbar(); }
+  }));
+
   const SECTIONS = [
+    { id: "assistant", group: "monitor", label: () => T().assistant, render: (main) => assistant().render(main) },
     // Monitor — what's happening on site right now
     { id: "dashboard", group: "monitor", label: () => T().dashboard, render: renderDashboard },
     { id: "analytics", group: "monitor", label: () => T().analytics, render: renderAnalytics },
@@ -931,7 +953,7 @@
   /* Which photograph heads which section (app/img). */
   const SECTION_PHOTO = Object.fromEntries(Object.entries({
     quarry: "risk maps solutions screening esia reporting",
-    inspector: "safework drill audits inspections incidents monitors actions checklists clients",
+    inspector: "assistant safework drill audits inspections incidents monitors actions checklists clients",
     community: "concerns resources iec",
     water: "health toolbox records tor analytics",
     factory: "quality training workflows skills supplies documents credits revenue plans"
@@ -1161,14 +1183,14 @@
   }
 
   /* The footer used to say, in every deployment, that data "is saved in this
-     browser and goes nowhere else". With a server configured and a user signed
+     browser and leaves it only when you ask the AI". With a server configured and a user signed
      in, that is simply untrue, and a compliance product that misdescribes
      where its evidence lives has a problem bigger than a stale string. */
   function updateFooter() {
     const el = document.getElementById("footer-where");
     if (!el) return;
     el.textContent = !apiOn()
-      ? "Your data is saved in this browser and goes nowhere else."
+      ? "Your data is saved in this browser and leaves it only when you ask the AI."
       : syncable()
       ? `Your records sync to ${api().baseUrl()}, and keep working on this device when it cannot be reached.`
       : "Your data is saved in this browser. Sign in to sync it to the server.";
@@ -1888,6 +1910,7 @@
     main.appendChild(h(`
       <section>
         ${pulsePanel()}
+        <div data-invite></div>
         <div class="grid grid-3">
           ${statCard("clients", "Active Compliance Care Plans", state.clients.length, "Recurring clients under a Verda compliance care plan.")}
           ${statCard("warn", "Permits due within 60 days", permitsSoon.length, "Check Checklists → Permits for the full list.", permitsSoon.length > 0)}
@@ -1926,6 +1949,7 @@
       </section>
     `));
     wireSectorChips(main);
+    main.querySelector("[data-invite]").replaceWith(assistant().invite());
     main.querySelector("#pulse-brief").addEventListener("click", openBrief);
     // The pulse counts community concerns, which live on the server. Redraw
     // only if they changed, and only if this screen is still the one showing.
@@ -2310,9 +2334,9 @@
   function closeNav() { document.body.classList.remove("nav-open"); }
   function buildTabbar() {
     const bar = document.getElementById("tabbar");
-    bar.innerHTML = ["dashboard", "incidents", "actions", "drill"].map(id => {
+    bar.innerHTML = ["dashboard", "assistant", "incidents", "actions"].map(id => {
       const s = SECTIONS.find(x => x.id === id);
-      return `<a href="#/${id}" data-id="${id}">${icon(id)}<span>${s.label().replace(/ \(.*/, "")}</span></a>`;
+      return `<a href="#/${id}" data-id="${id}">${icon(id)}<span>${s.label().replace(/ \(.*| (wa )?Verda$|^Verda /g, "")}</span></a>`;
     }).join("") + `<button id="nav-toggle" aria-controls="sidebar">${icon("menu")}<span>${T().menu}</span></button>`;
     bar.querySelector("#nav-toggle").addEventListener("click", () => document.body.classList.toggle("nav-open"));
   }
@@ -3815,7 +3839,6 @@
     const panel = main.querySelector("#audit-panel");
 
     const GRADE = S.auditFindingCategories;
-    const gradeDays = { "Major non-conformity": 0, "Minor non-conformity": 30, "Observation": 90, "Opportunity for improvement": 180, "Positive practice": null };
     const gradeStatus = { "Major non-conformity": "critical", "Minor non-conformity": "serious", "Observation": "warning", "Opportunity for improvement": "good", "Positive practice": "good" };
 
     /* ---------------- Conduct ---------------- */
@@ -3938,14 +3961,14 @@
           conformance: Math.round((assessed.filter(r => r.result === "Conforms").length / assessed.length) * 100),
           rows
         };
-        state.audits.push(rec);
+        addRow("audits", rec);
         // Each finding becomes a corrective action with the grade's own closure
         // target as its due date — a finding without an owner and a date is an
         // audit that changed nothing.
         let raised = 0;
         findings.forEach(f => {
           const days = gradeDays[f.grade];
-          state.actions.push({
+          addRow("actions", {
             id: uid("act"), title: `${f.grade}: ${f.item}`,
             source: "Audit finding", client, owner: "",
             due: addDays(date, days === null ? 90 : days || 0),
@@ -3980,19 +4003,6 @@
       });
     }
 
-    function downloadAudit(rec) {
-      const findings = rec.rows.filter(r => r.grade);
-      downloadText(`Audit-${rec.protocolName.replace(/[^\w]+/g, "_")}-${rec.date}.txt`,
-        `${rec.protocolName.toUpperCase()}\nClient / site: ${rec.client}\nAuditor: ${rec.auditor || "—"}\nDate: ${rec.date}\n` +
-        `Conformance: ${rec.conformance}% (${rec.assessed} of ${rec.total} items assessed)\n` +
-        `-----------------------------------------------------------------------\n\n` +
-        (findings.length ? `FINDINGS\n` + findings.map(f =>
-          `  [${f.grade}] ${f.item}\n      Section: ${f.section}\n      Result: ${f.result}\n      Note: ${f.note || "—"}` +
-          `\n      Closure target: ${gradeDays[f.grade] === null ? "—" : gradeDays[f.grade] === 0 ? "immediate" : gradeDays[f.grade] + " days"}`
-        ).join("\n\n") : "No graded findings recorded.\n") +
-        `\n\nFULL RESULT\n` + rec.rows.filter(r => r.result).map(r =>
-          `  [${r.result}] ${r.item}${r.note ? "\n      " + r.note : ""}`).join("\n") + "\n");
-    }
 
     /* ---------------- Sector EHS checklist (kept) ---------------- */
     function ehsPanel() {
@@ -4031,7 +4041,7 @@
         }));
         if (!spendCredits(S.creditCosts.auditAiSummary, "Auto EHS audit AI summary")) return;
         const text = VerdaAI.generateAuditSummary({ industry: ind.name, findings });
-        state.audits.push({ id: uid("aud"), protocolName: ind.name + " (sector checklist)", client: currentClient() ? currentClient().name : "",
+        addRow("audits", { id: uid("aud"), protocolName: ind.name + " (sector checklist)", client: currentClient() ? currentClient().name : "",
           date: today(), assessed: findings.filter(f => f.status !== "N/A").length, total: findings.length,
           conformance: Math.round((findings.filter(f => f.status === "Compliant").length / Math.max(1, findings.filter(f => f.status !== "N/A").length)) * 100),
           rows: findings.map(f => ({ section: ind.name, item: f.item, result: f.status, grade: "", note: f.note })) });
@@ -6207,6 +6217,7 @@
      Inspections, where the figures feed a statutory submission, and the free
      toolbox, which is open without an account. One copy, so a corrected factor
      is corrected in both places. */
+  const LEAD_INPUT = { "sling-load": 1, "fall-clearance": 4, "niosh-lift": 1 };   // the number worth playing with first
   function calculatorPanel(panel) {
     const S = VERDA_SEED;
     const groups = [...new Set(S.calculators.map(c => c.group))];
@@ -6241,6 +6252,9 @@
                    </label>`).join("")}
             </div>
             <div class="calc-out" data-out></div>
+            <div class="calc-look" data-look hidden><div data-scene></div>
+              <div class="calc-try"><label>Try it: change<select data-key>${c.inputs.map((i, n) => `<option value="${esc(i.key)}" ${n === (LEAD_INPUT[c.id] ?? 0) ? "selected" : ""}>${esc(i.label)}</option>`).join("")}</select></label>
+                <input type="range" data-slide aria-label="Change the chosen number" /></div></div>
             ${c.note ? `<p class="muted small calc-note">${esc(c.note)}</p>` : ""}
           </div>`).join("")}</div>`).join("")}`;
 
@@ -6275,8 +6289,47 @@
         });
         return vars;
       };
+      /* The picture follows the numbers. It glides between two answers so the
+         eye can see what moved, unless the device asks for no motion. */
+      const look = card.querySelector("[data-look]"), scene = look.querySelector("[data-scene]"), slide = look.querySelector("[data-slide]"), pick = look.querySelector("[data-key]");
+      const still = matchMedia("(prefers-reduced-motion: reduce)");
+      let shown = null, frame = 0, bounds = null, holding = false;
+      const lead = () => c.inputs.find(i => i.key === pick.value);
+      const paint = (vars) => { shown = vars; scene.innerHTML = VerdaVisuals.draw(c, vars, pick.value, bounds, evalFormula); };
+      const picture = (vars) => {
+        cancelAnimationFrame(frame);
+        look.hidden = !vars;
+        if (!vars) { shown = null; return; }
+        const at = vars[pick.value];
+        if (!bounds || (!holding && (at < bounds[0] || at > bounds[1] || at * 6 < bounds[1]))) bounds = VerdaVisuals.range(lead(), at);
+        if (!holding) { [slide.min, slide.max] = bounds; slide.step = VerdaVisuals.stepFor(...bounds); slide.value = at; }
+        slide.setAttribute("aria-valuetext", `${lead().label}: ${at} ${lead().unit}`);
+        const from = shown, start = performance.now();
+        if (!from || holding || still.matches || !card.offsetParent) return paint(vars);
+        const step = (now) => {
+          const q = Math.min(1, (now - start) / 260), ease = 1 - Math.pow(1 - q, 3);
+          paint(q === 1 ? vars : Object.fromEntries(Object.keys(vars).map(k => [k, from[k] + (vars[k] - from[k]) * ease])));
+          if (q < 1) frame = requestAnimationFrame(step);
+        };
+        frame = requestAnimationFrame(step);
+      };
+      const move = (value) => { const el = card.querySelector(`[data-in="${pick.value}"]`); el.value = Number(Number(value).toPrecision(4)); holding = true; compute(); holding = false; };
+      slide.addEventListener("input", () => move(slide.value));
+      pick.addEventListener("change", () => { bounds = null; compute(); });
+      // The curve itself can be dragged; keyboard users have the slider.
+      const drag = (e) => {
+        const svg = scene.querySelector("[data-curve]");
+        if (!svg || (e.type === "pointermove" && !e.buttons)) return;
+        const box = svg.getBoundingClientRect(), x = (e.clientX - box.left) / box.width * 360, [lo, hi] = bounds;
+        if (e.type === "pointerdown" && (x < 30 || x > 354)) return;
+        const step = VerdaVisuals.stepFor(lo, hi), v = Math.round((lo + Math.min(1, Math.max(0, (x - 44) / 296)) * (hi - lo)) / step) * step;
+        slide.value = v; move(Math.min(hi, Math.max(lo, v)));
+      };
+      scene.addEventListener("pointerdown", (e) => { if (scene.querySelector("[data-curve]")) { scene.setPointerCapture(e.pointerId); drag(e); } });
+      scene.addEventListener("pointermove", drag);
       const compute = () => {
         const vars = read();
+        picture(c.inputs.some(i => !Number.isFinite(vars[i.key]) || vars[i.key] < 0 || vars[i.key] < i.min || vars[i.key] > i.max) ? null : vars);
         const missing = c.inputs.filter(inp => !Number.isFinite(vars[inp.key]));
         if (missing.length) {
           card.querySelector("[data-out]").innerHTML =
@@ -6582,6 +6635,21 @@
   const localTime = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const nowLocal = (hours) => localTime(Date.now() + (hours || 0) * 3600000);
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+
+  const gradeDays = { "Major non-conformity": 0, "Minor non-conformity": 30, "Observation": 90, "Opportunity for improvement": 180, "Positive practice": null };
+  function downloadAudit(rec) {
+    const findings = rec.rows.filter(r => r.grade);
+    downloadText(`Audit-${rec.protocolName.replace(/[^\w]+/g, "_")}-${rec.date}.txt`,
+      `${rec.protocolName.toUpperCase()}\nClient / site: ${rec.client}\nAuditor: ${rec.auditor || "—"}\nDate: ${rec.date}\n` +
+      `Conformance: ${rec.conformance}% (${rec.assessed} of ${rec.total} items assessed)\n` +
+      `-----------------------------------------------------------------------\n\n` +
+      (findings.length ? `FINDINGS\n` + findings.map(f =>
+        `  [${f.grade}] ${f.item}\n      Section: ${f.section}\n      Result: ${f.result}\n      Note: ${f.note || "—"}` +
+        `\n      Closure target: ${gradeDays[f.grade] === null ? "—" : gradeDays[f.grade] === 0 ? "immediate" : gradeDays[f.grade] + " days"}`
+      ).join("\n\n") : "No graded findings recorded.\n") +
+      `\n\nFULL RESULT\n` + rec.rows.filter(r => r.result).map(r =>
+        `  [${r.result}] ${r.item}${r.note ? "\n      " + r.note : ""}`).join("\n") + "\n");
+  }
 
   /* One form builder for every register here.
      f: {k, label, type, options, value, req, ph, min} */
@@ -7006,7 +7074,7 @@
       { k: "source", label: "Where the limit comes from", ph: "e.g. Discharge permit, condition 4" }
     ];
     panel.innerHTML = `<div data-series></div><div class="card" data-form><h3>Add a result</h3>${formHtml(fields)}
-      <p class="muted small">Verda does not know your permit, so it never fills in a limit for you. Enter it once and it is remembered for that place.</p>
+      <p class="muted small">Verda does not know your permit, so it never fills in a limit for you. Enter it once and it is remembered for that place.</p><div class="form-look" data-look hidden></div>
       <button class="btn btn-primary" data-save>Save result</button></div><div data-list></div>`;
     const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
     const param = () => S.monitoringParameters[get("what").value];
@@ -7016,6 +7084,15 @@
       if (s) { get("max").value = s.lim.max ?? ""; get("min").value = s.lim.min ?? ""; get("source").value = s.last.source || ""; }
     };
     ["client", "what", "point"].forEach(k => get(k).addEventListener("change", recall));
+    const num = (k) => get(k).value === "" ? NaN : Number(get(k).value);
+    const look = () => {
+      const box = form.querySelector("[data-look]"), p = param();
+      const past = state.readings.filter(r => r.client === get("client").value && r.medium === p.medium && r.parameter === p.parameter && r.point.toLowerCase() === get("point").value.trim().toLowerCase()).map(r => r.value);
+      box.hidden = !Number.isFinite(num("value"));
+      box.innerHTML = box.hidden ? "" : VerdaVisuals.reading(num("value"), num("min"), num("max"), past, p.unit);
+    };
+    ["client", "what", "point"].forEach(k => get(k).addEventListener("change", look));
+    ["value", "min", "max"].forEach(k => get(k).addEventListener("input", look));
 
     function refresh() {
       const rank = { over: 0, heading: 1, near: 2, ok: 3, none: 4 };
@@ -7156,11 +7233,21 @@
       { k: "expiry", label: "Licence expires", type: "date" },
       { k: "note", label: "Consignment note number" }
     ];
-    panel.innerHTML = `<div data-stats></div><div class="card" data-form><h3>Record waste leaving the site</h3>${formHtml(fields)}<p class="muted small" data-hint></p>
+    panel.innerHTML = `<div data-stats></div><div class="card" data-form><h3>Record waste leaving the site</h3>${formHtml(fields)}<p class="muted small" data-hint></p><div class="form-look" data-look hidden></div>
       <button class="btn btn-primary" data-save>Save transfer</button></div><div data-list></div>`;
     const form = panel.querySelector("[data-form]"), get = (k) => form.querySelector(`[data-f="${k}"]`);
     const hint = () => { form.querySelector("[data-hint]").textContent = `Usual route for this waste: ${classOf(get("stream").value).route}.`; };
     get("stream").addEventListener("change", hint);
+    // Every load so far by route, with the one being typed already added.
+    const look = () => {
+      const box = form.querySelector("[data-look]"), kg = Number(get("kg").value), route = get("route").value;
+      box.hidden = !(kg > 0 && route);
+      if (box.hidden) { box.innerHTML = ""; return; }
+      const by = new Map([[route, kg]]);
+      state.waste.filter(w => w.client === get("client").value).forEach(w => by.set(w.route, (by.get(w.route) || 0) + w.kg));
+      box.innerHTML = VerdaVisuals.waste([...by].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, v]) => [name.replace("Tailings or waste rock facility", "Tailings facility"), v, name === route ? "vz-accent" : "vz-main"]));
+    };
+    ["kg", "route", "client"].forEach(k => get(k).addEventListener("input", look));
     function refresh() {
       const mine = state.waste, sum = (f) => mine.filter(f).reduce((n, w) => n + w.kg, 0), total = sum(() => true);
       const saved = sum(w => WASTE_ROUTES.indexOf(w.route) <= 2), open = mine.filter(w => isHazWaste(w) && !w.certificate).length;
@@ -7596,7 +7683,7 @@
 
       main.querySelectorAll(".inc-status").forEach(sel => sel.addEventListener("change", () => {
         const inc = state.incidents.find(x => x.id === sel.dataset.id);
-        inc.status = sel.value; save();
+        inc.status = sel.value; queueUpdate("incidents", inc); save();
       }));
       main.querySelectorAll("[data-raise]").forEach(btn => btn.addEventListener("click", () => {
         const inc = state.incidents.find(x => x.id === btn.dataset.raise);
@@ -7681,6 +7768,7 @@
             <label>Existing controls<input id="risk-controls" placeholder="e.g. Fixed guard, LOTO procedure" /></label>
             <label>Owner<input id="risk-owner" placeholder="Who owns this risk" /></label>
           </div>
+          <div id="risk-look" class="form-look"></div>
           <button class="btn btn-primary" id="risk-add">${icon("risk")}<span>Add to register</span></button>
         </div>
         <div class="grid grid-2">
@@ -7747,6 +7835,10 @@
       wireRemove(main, "risks", r => `"${r.hazard}" from the register`, refresh);
     }
     refresh();
+
+    const seen = () => { main.querySelector("#risk-look").innerHTML = VerdaVisuals.risk(Number(main.querySelector("#risk-l").value), Number(main.querySelector("#risk-s").value), riskBandFor); };
+    ["#risk-l", "#risk-s"].forEach(q => main.querySelector(q).addEventListener("change", seen));
+    seen();
 
     main.querySelector("#risk-add").addEventListener("click", () => {
       const hazard = main.querySelector("#risk-hazard").value.trim();

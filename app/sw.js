@@ -3,7 +3,7 @@
    cache when the network is unavailable. Data itself lives in localStorage
    and is already offline-first (no network round-trip required to use it). */
 
-const CACHE_NAME = "verda-shell-v7";
+const CACHE_NAME = "verda-shell-v8";
 const SHELL_FILES = [
   "./index.html",
   "./styles.css",
@@ -12,6 +12,9 @@ const SHELL_FILES = [
   "./qr.js",
   "./data.js",
   "./ehsq.js",
+  "./visuals.js",
+  "./tasks.js",
+  "./assistant.js",
   "./ai.js",
   "./map.js",
   "./manifest.webmanifest",

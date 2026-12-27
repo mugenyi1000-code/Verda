@@ -12,12 +12,13 @@
  *   3. Records every call in the audit log with its token usage, because
  *      "why is the bill what it is" has to be answerable.
  */
+import { PassThrough } from "node:stream";
 import Anthropic from "@anthropic-ai/sdk";
+import "../lib/tasks.js";
 import { requireRole } from "../lib/auth.js";
 import * as repo from "../lib/repo.js";
 import { config } from "../config.js";
 
-const MODEL = "claude-opus-5-5";
 const DRAFT_COST = 20;
 
 /* A stable system prompt, cached: it is the same bytes on every request, so it
@@ -39,11 +40,67 @@ Rules you must follow:
 
 let client = null;
 const getClient = () => (client ||= new Anthropic({ apiKey: config.anthropicKey }));
+// Tests hand in a stand-in; no test ever reaches the real service.
+export const setAiClient = (c) => { client = c; };
+
+/* ---- the assistant ---- */
+const Tasks = globalThis.VerdaTasks;
+export const TASK_COST = { read: 15, audit: 20, report: 20, ask: 2 };
+const EFFORT = { read: "medium", audit: "high", report: "medium", ask: "low" };
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_FILES = 20;
+const MAX_FILE_CHARS = 28_000_000;     // base64, about 20 MB of file
+const MAX_PAYLOAD_CHARS = 400_000;
+const HEARTBEAT_MS = 10_000;
 
 // org id -> true while a draft is running
 const inFlight = new Set();
 
 export default async function aiRoutes(app) {
+  app.get("/api/orgs/:orgId/ai", { preHandler: requireRole("viewer") }, async () =>
+    ({ ready: !!config.anthropicKey, costs: TASK_COST, maxFiles: MAX_FILES }));
+
+  /* Read papers, audit, report, answer. The instructions live here; the browser
+     sends only the material. What comes back is a proposal the browser checks
+     again and a person confirms: this route writes nothing to the registers. */
+  app.post("/api/orgs/:orgId/ai/tasks/:task", { preHandler: requireRole("member"), bodyLimit: 32 * 1024 * 1024 }, async (req, reply) => {
+    const { task } = req.params, { payload, files = [] } = req.body || {};
+    if (!Object.hasOwn(TASK_COST, task)) return reply.code(404).send({ error: "no such task" });
+    if (!config.anthropicKey) return reply.code(503).send({ error: "The AI assistant is not switched on for this server yet." });
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return reply.code(400).send({ error: "payload is required" });
+    if (JSON.stringify(payload).length > MAX_PAYLOAD_CHARS) return reply.code(413).send({ error: "That is too much material for one go. Choose a shorter period." });
+
+    const bad = checkFiles(task, files);
+    if (bad) return reply.code(400).send({ error: bad });
+    let prompt;
+    try { prompt = Tasks.build(task, payload); }
+    catch { return reply.code(400).send({ error: "payload is not in the expected shape" }); }
+
+    if (inFlight.has(req.orgId)) return reply.code(429).send({ error: "Verda is already working on something for your team. Try again in a minute." });
+    inFlight.add(req.orgId);
+    const cost = TASK_COST[task];
+    try {
+      const balance = await repo.creditBalance(req.orgId);
+      if (balance < cost) { inFlight.delete(req.orgId); return reply.code(402).send({ error: `This needs ${cost} credits and you have ${balance}.`, balance, needed: cost }); }
+      await repo.addCredits(req.orgId, req.user.id, -cost, `assistant:${task}`);
+    } catch (err) { inFlight.delete(req.orgId); throw err; }
+
+    /* Reading a stack of paper takes longer than most proxies wait in silence.
+       Spaces are legal before JSON, so one is sent now and then until the
+       answer is ready. The status is already out by then, so a failure travels
+       in the body as { error, status }. */
+    const out = new PassThrough();
+    const beat = setInterval(() => out.write(" "), HEARTBEAT_MS);
+    runTask({ req, task, prompt, files, cost })
+      .catch(async (err) => {
+        await repo.addCredits(req.orgId, req.user.id, cost, `refund: ${task} failed`).catch((e) => req.log.error({ err: e.message }, "refund failed"));
+        return failure(err, req);
+      })
+      .then((body) => out.end(JSON.stringify(body)))
+      .finally(() => { clearInterval(beat); inFlight.delete(req.orgId); });
+    return reply.type("application/json").send(out);
+  });
+
   app.post("/api/orgs/:orgId/ai/draft", { preHandler: requireRole("member") }, async (req, reply) => {
     if (!config.anthropicKey) {
       return reply.code(503).send({ error: "drafting is not configured on this server" });
@@ -69,7 +126,7 @@ export default async function aiRoutes(app) {
 
     try {
       const response = await getClient().beta.messages.create({
-        model: MODEL,
+        model: config.aiModel,
         max_tokens: 16000,
         // Thinking is always on for this model; effort is the control. Report
         // prose off a table of figures does not need the top of the range.
@@ -173,4 +230,61 @@ export function buildPrompt({ section, figures, notes, standard, period, siteNam
   lines.push("");
   lines.push("Write the narrative only — no heading, no preamble, no bullet list unless the figures are a list.");
   return lines.join("\n");
+}
+
+function checkFiles(task, files) {
+  if (!Array.isArray(files)) return "files must be a list";
+  if (files.length && task !== "read") return "only the reading task takes files";
+  if (files.length > MAX_FILES) return `Send at most ${MAX_FILES} files at a time.`;
+  let size = 0;
+  for (const x of files) {
+    if (!x || (x.type !== "application/pdf" && !IMAGE_TYPES.includes(x.type))) return "Only photographs (JPG, PNG, WebP) and PDF files can be read.";
+    if (typeof x.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)) return "A file did not arrive in one piece. Add it again.";
+    size += x.data.length;
+  }
+  return size > MAX_FILE_CHARS ? "Those files are too large together. Send fewer at a time." : "";
+}
+
+class TaskError extends Error { constructor(status, message) { super(message); this.status = status; } }
+
+async function runTask({ req, task, prompt, files, cost }) {
+  const response = await getClient().beta.messages.stream({
+    model: config.aiModel,
+    max_tokens: 64000,
+    output_config: { effort: EFFORT[task], format: { type: "json_schema", schema: prompt.schema } },
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: [{ type: "text", text: prompt.system, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: [
+      ...files.map(x => ({ type: x.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: x.type, data: x.data } })),
+      { type: "text", text: prompt.user }
+    ] }]
+  }).finalMessage();
+
+  await repo.audit({ orgId: req.orgId, userId: req.user.id, action: `ai.${task}`, entity: "assistant", entityId: task,
+    detail: { model: response.model, stop: response.stop_reason, files: files.length,
+      input_tokens: response.usage?.input_tokens, output_tokens: response.usage?.output_tokens }, ip: req.ip });
+
+  if (response.stop_reason === "refusal") throw new TaskError(422, "The AI declined to work on this. Nothing was charged.");
+  if (response.stop_reason === "max_tokens") throw new TaskError(413, "There was too much to finish in one go. Send fewer pages. Nothing was charged.");
+  if (response.stop_reason !== "end_turn") throw new TaskError(502, "The AI did not finish. Try again. Nothing was charged.");
+  let result;
+  try { result = JSON.parse(response.content.filter(b => b.type === "text").map(b => b.text).join("")); }
+  catch { throw new TaskError(502, "The AI gave an answer Verda could not use. Try again. Nothing was charged."); }
+  return { result, creditsCharged: cost, balance: await repo.creditBalance(req.orgId) };
+}
+
+function failure(err, req) {
+  if (err instanceof TaskError) return { error: err.message, status: err.status };
+  if (err instanceof Anthropic.AuthenticationError) {
+    req.log.error("Anthropic rejected the server's API key");
+    return { error: "The AI assistant is not set up correctly on this server. Nothing was charged.", status: 503 };
+  }
+  if (err instanceof Anthropic.RateLimitError) return { error: "The AI service is busy. Try again in a minute. Nothing was charged.", status: 429 };
+  if (err instanceof Anthropic.BadRequestError) {
+    req.log.error({ err: err.message }, "bad request to Anthropic");
+    return { error: "The AI could not open one of those files. Try a clearer photograph. Nothing was charged.", status: 400 };
+  }
+  req.log.error({ err: err.message }, "assistant task failed");
+  return { error: "The AI service did not answer. Try again. Nothing was charged.", status: 502 };
 }

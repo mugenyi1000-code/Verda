@@ -5,7 +5,8 @@ import { requireOrg, requireRole } from "../lib/auth.js";
 import * as repo from "../lib/repo.js";
 
 const KINDS = ["incident", "action", "risk", "training", "inspection", "workforce", "subcontractor", "equipment",
-  "permit", "jsa", "talk", "reading", "healthcheck", "chemical", "waste", "ncr", "measurement"];
+  "permit", "jsa", "talk", "reading", "healthcheck", "chemical", "waste", "ncr", "measurement",
+  "journey", "audit"];
 
 export default async function dataRoutes(app) {
   /* ---- sites ---- */
