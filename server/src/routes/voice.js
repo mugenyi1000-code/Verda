@@ -8,6 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { requireOrg, requireRole } from "../lib/auth.js";
 import * as repo from "../lib/repo.js";
 import { config } from "../config.js";
+import { makeLimiter } from "../lib/limits.js";
 import { sendMail, concernMessage } from "../lib/mailer.js";
 
 export const CATEGORIES = ["dust", "noise", "water", "blasting", "waste", "safety", "land", "work", "other"];
@@ -22,16 +23,7 @@ const publicUrl = (c) => `${config.appUrl}/#/voice?s=${c}`;
    so it cannot be turned back into who reported what. Generous, because a whole
    village can share one mobile-network address. */
 const SALT = randomBytes(16);
-const HOUR = 3600_000, PER_SOURCE = 20, PER_SITE = 200;
-export function makeLimiter(now = Date.now) {
-  let hits = new Map(), started = now();
-  return (key, max) => {
-    if (now() - started > HOUR) { hits = new Map(); started = now(); }
-    const n = (hits.get(key) || 0) + 1;
-    hits.set(key, n);
-    return n <= max;
-  };
-}
+const PER_SOURCE = 20, PER_SITE = 200;
 
 export default async function voiceRoutes(app) {
   const allow = makeLimiter();

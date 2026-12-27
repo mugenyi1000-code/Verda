@@ -1,7 +1,7 @@
 import { newId } from "../lib/ids.js";
 import { requireUser, requireOrg, requireRole } from "../lib/auth.js";
 import { query, one, tx } from "../db.js";
-import { audit, creditBalance, addCreditsIn, assertRoomFor } from "../lib/repo.js";
+import { audit, creditBalance, freeCreditsIn, assertRoomFor } from "../lib/repo.js";
 import { config } from "../config.js";
 
 export default async function orgRoutes(app) {
@@ -14,7 +14,7 @@ export default async function orgRoutes(app) {
         [orgId, String(name).slice(0, 200), country || "ug"]);
       await t.query(`insert into memberships (id, org_id, user_id, role) values ($1,$2,$3,'owner')`,
         [newId("mem"), orgId, req.user.id]);
-      await addCreditsIn(t, orgId, req.user.id, config.signupCredits, "new organisation");
+      await freeCreditsIn(t, orgId, req.user.id, config.signupCredits);
     });
     await audit({ orgId, userId: req.user.id, action: "org.create", entity: "org", entityId: orgId, ip: req.ip });
     return reply.code(201).send({ id: orgId, name, country: country || "ug", role: "owner" });

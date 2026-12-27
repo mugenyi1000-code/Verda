@@ -7,12 +7,20 @@ import { audit, addCreditsIn } from "../lib/repo.js";
 import { config } from "../config.js";
 import { createHash, randomBytes } from "node:crypto";
 import { sendMail, passwordResetMessage } from "../lib/mailer.js";
+import { makeLimiter } from "../lib/limits.js";
 
 const tokenHash = (t) => createHash("sha256").update(t).digest("hex");
 
 const emailOk = (e) => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 320;
 
+const SLOW_DOWN = "too many tries — wait an hour, then try again";
+
 export default async function authRoutes(app) {
+  /* Per hour. The address a request comes from can be faked or shared by a
+     whole site on one mobile network, so the limits that matter are the ones
+     per account and overall. */
+  const allow = makeLimiter();
+
   app.post("/api/auth/signup", async (req, reply) => {
     const { email, password, name, orgName, country } = req.body || {};
     if (!emailOk(email)) return reply.code(400).send({ error: "enter a valid email address" });
@@ -20,6 +28,9 @@ export default async function authRoutes(app) {
       return reply.code(400).send({ error: "password must be at least 10 characters" });
     }
     if (!name || typeof name !== "string") return reply.code(400).send({ error: "name is required" });
+
+    // Each new account carries free AI credits and costs a slow hash.
+    if (!allow("signup:" + req.ip, 20) || !allow("signup", 200)) return reply.code(429).send({ error: SLOW_DOWN });
 
     const existing = await one("select id from users where email = $1", [email]);
     // Not "that email is taken": that tells a stranger who has an account here.
@@ -51,6 +62,10 @@ export default async function authRoutes(app) {
 
   app.post("/api/auth/login", async (req, reply) => {
     const { email, password } = req.body || {};
+    const who = String(email || "").trim().toLowerCase().slice(0, 320);
+    // Nobody signs in 20 times an hour; a password guesser does. The price is
+    // that a stranger can hold up a sign-in, but not a session already open.
+    if (!allow("login:" + who, 20) || !allow("login-ip:" + req.ip, 300)) return reply.code(429).send({ error: SLOW_DOWN });
     const user = email && typeof email === "string"
       ? await one("select id, email, name, password_hash, deleted_at from users where email = $1", [email])
       : null;
@@ -87,7 +102,12 @@ export default async function authRoutes(app) {
   app.post("/api/auth/forgot", async (req, reply) => {
     const { email } = req.body || {};
     const same = { ok: true, message: "If that address has a Verda account, a reset link is on its way." };
+    if (config.mailDriver === "off") {
+      return reply.code(503).send({ error: "Password reset by email is not switched on yet. Ask the person who runs Verda for you." });
+    }
     if (!emailOk(email)) return reply.send(same);
+    // Silent, like everything else here: do not fill a stranger's inbox.
+    if (!allow("forgot:" + email.toLowerCase(), 5)) return reply.send(same);
 
     const user = await one("select id, name, email, deleted_at from users where email = $1", [email]);
     if (user && !user.deleted_at) {

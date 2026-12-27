@@ -320,13 +320,14 @@ unbuilt one.
 
 ## Deploying
 
-Needs a Node 22 host and a Postgres. The shape is deliberately ordinary:
+Step by step, in plain words: `docs/hosting.md`. `render.yaml` in the root sets up
+Render. This server also gives out the browser app (`src/routes/web.js`), so there
+is one address and no cross-site cookie.
 
-1. Provision Postgres, note the connection string.
-2. Set the environment from `.env.example`. In production
-   `COOKIE_SECURE=1` and every `ALLOWED_ORIGINS` entry must be `https://` —
-   the server refuses to boot otherwise, rather than quietly sending session
-   cookies in clear.
-3. `npm ci && npm start`. Migrations run on boot.
-4. Put it behind TLS. `trustProxy` is on, so `req.ip` reads the forwarded
-   address — make sure your proxy sets it and strips client-supplied copies.
+- In production it refuses to start without `COOKIE_SECURE=1`, an `https://`
+  address and an email choice, rather than quietly running unsafe.
+- Migrations run on boot. `GET /api/health` fails when the database does.
+- On `SIGTERM` it finishes open requests first; a long AI job can take minutes.
+- Limits per hour, in memory: 20 sign-in tries per account, 20 sign-ups per
+  address, 200 sign-ups in all. `trustProxy` reads the forwarded address, which a
+  caller can fake on some hosts, so nothing relies on the address alone.

@@ -2257,8 +2257,13 @@
         return;
       }
       forgot.textContent = "Sending\u2026";
-      try { await api().auth.forgot(email); } catch { /* the answer is the same either way */ }
       msg.hidden = false;
+      try { await api().auth.forgot(email); } catch (err) {
+        // Only when nothing can be sent at all; never a hint about the address.
+        forgot.textContent = "Try again";
+        msg.textContent = err.status === 503 ? err.message : "That did not go through. Check your connection and try again.";
+        return;
+      }
       /* Deliberately the same words whether or not the address is registered:
          anything else turns this into a way to find out who a competitor's
          clients are. */

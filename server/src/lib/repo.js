@@ -540,6 +540,13 @@ export async function addCreditsIn(t, orgId, userId, delta, reason) {
   return t.one(CREDIT_SQL, [newId("cl"), orgId, userId || null, delta, reason]);
 }
 
+/* Free credits once per person, or a second organisation is free AI for ever. */
+export async function freeCreditsIn(t, orgId, userId, credits) {
+  const had = await t.one(`select 1 as yes from credit_ledger where user_id = $1
+    and reason in ('signup', 'new organisation') limit 1`, [userId]);
+  if (!had) await addCreditsIn(t, orgId, userId, credits, "new organisation");
+}
+
 /* A spend the browser already made, possibly offline. The key makes a resend
    harmless. The balance may go below zero here: the work was done, and hiding
    that would only make the ledger wrong. */

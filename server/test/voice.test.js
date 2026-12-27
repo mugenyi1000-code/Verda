@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { freshApp, clientFor, signUp } from "./helpers.js";
-import { makeLimiter } from "../src/routes/voice.js";
+import { makeLimiter } from "../src/lib/limits.js";
 
 async function setup(t) {
   const ctx = await freshApp();

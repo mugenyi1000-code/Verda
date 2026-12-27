@@ -17,6 +17,9 @@ export function getPool() {
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000
     });
+    // An idle connection dropped by the database (its nightly maintenance, say)
+    // is reported here. Unheard, it would stop the whole server.
+    pool.on("error", (err) => console.error("idle database connection lost:", err.message));
   }
   return pool;
 }

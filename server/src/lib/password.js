@@ -8,7 +8,19 @@
 import { randomBytes, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
-const scrypt = promisify(_scrypt);
+const hash = promisify(_scrypt);
+
+/* Each hash takes 64 MB. Two at a time, so a rush of sign-ins queues for a
+   moment instead of running a small server out of memory. */
+let running = 0;
+const waiting = [];
+async function scrypt(...args) {
+  if (running >= 2) await new Promise(r => waiting.push(r)); else running++;
+  try { return await hash(...args); } finally {
+    const next = waiting.shift();
+    if (next) next(); else running--;
+  }
+}
 const PARAMS = { N: 2 ** 16, r: 8, p: 1, keylen: 64 };
 
 export async function hashPassword(password) {

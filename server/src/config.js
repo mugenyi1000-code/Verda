@@ -15,20 +15,27 @@ const required = (name) => {
   return v;
 };
 
+function origins(list) {
+  const out = [...new Set(list.map(s => (s || "").trim().replace(/\/+$/, "")).filter(Boolean))];
+  return out.length ? out : ["http://localhost:8080"];
+}
+
 export const config = {
   env: process.env.NODE_ENV || "development",
   port: Number(process.env.PORT || 3000),
   databaseUrl: process.env.DATABASE_URL || "",
   sessionSecret: process.env.SESSION_SECRET || "",
-  allowedOrigins: (process.env.ALLOWED_ORIGINS || "http://localhost:8080")
-    .split(",").map(s => s.trim()).filter(Boolean),
+  /* This server's own address is always allowed, because it serves the app too.
+     RENDER_EXTERNAL_URL is what Render calls it before you have a domain. */
+  allowedOrigins: origins([process.env.APP_URL, ...(process.env.ALLOWED_ORIGINS || "").split(","),
+    process.env.RENDER_EXTERNAL_URL]),
   cookieSecure: process.env.COOKIE_SECURE === "1",
   anthropicKey: process.env.ANTHROPIC_API_KEY || "",
   // Which Claude model does the work. One setting for drafting and the assistant.
   aiModel: process.env.AI_MODEL || "claude-opus-5-5",
   sessionTtlDays: 30,
-  // A signup with no org gets this many drafting credits.
-  signupCredits: 100,
+  // Free AI credits for a person's first organisation. They cost real money.
+  signupCredits: Number(process.env.SIGNUP_CREDITS || 100),
 
   /* Where the browser app lives, for links inside emails. Falls back to the
      first allowed origin, which is right in every deployment where the app and
@@ -85,6 +92,12 @@ export function assertProductionConfig() {
   if (config.env === "production" && !config.cookieSecure) {
     throw new Error("COOKIE_SECURE=1 is required in production — session cookies must not travel in clear");
   }
+  if (!Number.isInteger(config.signupCredits) || config.signupCredits < 0) {
+    throw new Error("SIGNUP_CREDITS must be a whole number, 0 or more");
+  }
+  if (config.env === "production" && config.allowedOrigins[0] === "http://localhost:8080") {
+    throw new Error("APP_URL is not set — give it the https:// address people will open");
+  }
   if (config.env === "production" && config.allowedOrigins.some(o => o.startsWith("http://"))) {
     throw new Error("ALLOWED_ORIGINS contains a plain-http origin — credentials would travel in clear");
   }
@@ -104,10 +117,10 @@ export function assertProductionConfig() {
   if (config.env === "production" && config.flutterwave.secretKey.includes("TEST")) {
     throw new Error("FLW_SECRET_KEY is a test key — in production, test cards would buy real credits");
   }
-  if (config.mailDriver !== "log" && !config.mailApiKey) {
+  if (!["log", "off"].includes(config.mailDriver) && !config.mailApiKey) {
     throw new Error(`MAIL_DRIVER=${config.mailDriver} needs MAIL_API_KEY`);
   }
   if (config.env === "production" && config.mailDriver === "log") {
-    throw new Error("MAIL_DRIVER=log in production means nobody can reset a password — configure a provider");
+    throw new Error("MAIL_DRIVER=log in production means reset links land in the log — configure a provider, or MAIL_DRIVER=off while you try it out");
   }
 }

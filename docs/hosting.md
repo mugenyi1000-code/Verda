@@ -1,0 +1,71 @@
+# Putting Verda online
+
+One web address gives people the app and holds their data. The file `render.yaml`
+tells Render (render.com) how to build it: one small server, one PostgreSQL
+database, and a disk for evidence photographs, all in Frankfurt.
+
+## Stage 1: a private trial
+
+You need a Render account with a payment card, and a Claude API key.
+
+1. **Get the Claude key.** Sign in at platform.claude.com, add billing, **set a
+   monthly spending limit**, and create an API key. Every new person gets 100 free
+   AI credits, and you pay Claude for what they use.
+2. **Create the site.** On Render choose **New > Blueprint**, connect GitHub, pick
+   this repository, and choose the branch that holds the work (`main` is still
+   empty). Render reads `render.yaml` and shows what it will create and the price.
+3. **Paste the key** where Render asks for `ANTHROPIC_API_KEY`. Only there: never in
+   a chat, an email or this repository.
+4. Approve. When it finishes, open the `onrender.com` address it gives you and sign
+   up. The first account is yours.
+5. **Try real papers** in the Verda Assistant before anyone relies on it.
+
+In this stage no email is sent, so a forgotten password cannot be reset. Do not
+take customers yet.
+
+## Stage 2: open to customers
+
+Set these on Render under the service's **Environment** page.
+
+| What | Set |
+|---|---|
+| Your own address | Add the domain under **Settings > Custom Domains**, then `APP_URL=https://app.yourdomain.com` |
+| Email | Verify your domain with Resend, then `MAIL_DRIVER=resend`, `MAIL_API_KEY`, `MAIL_FROM=Verda <no-reply@yourdomain.com>` |
+| Bank or mobile money | `MANUAL_PAYMENT_INSTRUCTIONS` (the text a buyer sees, `\n` for a new line) and `BILLING_EMAIL` |
+| Prices in local money | `VERDA_PRICES`, format in `server/.env.example` |
+| Fewer free credits | `SIGNUP_CREDITS=20`, or `0` |
+
+When a transfer arrives, open the service's **Shell** page and run:
+
+    cd server && npm run settle -- <reference> --received "<bank reference>"
+
+Also needed before customers, and not something code can settle:
+
+- **A privacy notice, and advice on data protection law in each country.** Verda can
+  hold health checks and names. Some countries require registration, and have rules
+  on keeping personal data abroad; these servers are in Germany.
+- **Terms of service.**
+- **Community Voice.** Verda does not record who sent a report, but the hosting
+  company may log visitors' addresses. Settle what its logs keep before promising
+  anonymity on a poster.
+
+## Looking after it
+
+- **Updates** do not go live by themselves. Press **Manual Deploy**. The site is
+  down for a moment while it restarts, because it has a disk.
+- **Backups.** Render's documents describe daily disk snapshots kept at least seven
+  days, and database recovery to any point in the last three days on its free
+  workspace plan (seven on Pro). Practise one restore before you need it.
+- **`SESSION_SECRET`** is made by Render. Changing it signs everyone out.
+- **If it will not start,** read the **Logs** page. Verda refuses to start with an
+  unsafe or missing setting, and says which.
+- **Growth.** The limits on password guessing and sign-ups are counted inside one
+  server. Choose a bigger server before a second one.
+
+## Another host
+
+Any host with Node 22 and PostgreSQL works. Build with
+`npm ci --omit=dev --prefix server`, start with `node server/src/index.js`, and set
+`NODE_ENV=production`, `COOKIE_SECURE=1`, `APP_URL`, `DATABASE_URL`, `SESSION_SECRET`,
+`STORAGE_DIR` (a folder that survives restarts), `MAIL_DRIVER` and
+`ANTHROPIC_API_KEY`. It must sit behind HTTPS.

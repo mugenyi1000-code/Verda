@@ -9,6 +9,8 @@
  *                       development, and the only driver that needs nothing.
  *                       A reset link printed in the log is a reset link the
  *                       developer can use.
+ *   off               — sends nothing and logs nothing. For trying out a new
+ *                       deployment before an email service exists.
  *   resend            — api.resend.com
  *   postmark          — api.postmarkapp.com
  *   sendgrid          — api.sendgrid.com
@@ -48,6 +50,8 @@ export function setMailSink(fn) { sink = fn; }
 export async function sendMail({ to, subject, text, html }, log) {
   const message = { to, from: config.mailFrom, subject, text, html };
   if (sink) { sink(message); return { ok: true, driver: "sink" }; }
+
+  if (config.mailDriver === "off") return { ok: false, driver: "off" };
 
   const provider = PROVIDERS[config.mailDriver];
   if (!provider || !config.mailApiKey) {
