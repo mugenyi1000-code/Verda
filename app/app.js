@@ -869,6 +869,15 @@
     if (window.__verdaMapActive) VerdaMap.setBasemap(theme);
   }
 
+  /* Photographs move unless the person, or their device, prefers stillness. */
+  function applyMotion() {
+    const still = state.stillPhotos ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.documentElement.toggleAttribute("data-still", still);
+    const b = document.getElementById("still-toggle");
+    b.textContent = still ? "Let the pictures move" : "Stop the moving pictures";
+    b.onclick = () => { state.stillPhotos = !still; save(); applyMotion(); };
+  }
+
   /* ---------------------------- NAV / SECTIONS -------------------------- */
   /* The assistant files through the same doors as the person does. Built on
      first use, when everything it is handed exists. */
@@ -8608,6 +8617,7 @@
     document.documentElement.setAttribute("data-theme", state.theme);
 
     wireControl("lang-select", state.lang, (e) => { state.lang = e.target.value; save(); buildNav(); route(); });
+    applyMotion();
     wireControl("theme-select", state.theme, (e) => { applyTheme(e.target.value); buildNav(); route(); });
     wireControl("country-select", state.country || "ug", (e) => { state.country = e.target.value; save(); route(); });
 

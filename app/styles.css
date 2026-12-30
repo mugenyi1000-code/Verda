@@ -248,7 +248,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .sector-tile {
   min-height: 208px; padding: 14px; border: 0; border-radius: var(--r-card); cursor: pointer; color: #fff; text-align: left; font: inherit;
   display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; text-shadow: 0 1px 3px rgba(0,0,0,.55);
-  background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 74%, transparent) 34%, transparent 66%), var(--photo) center / cover no-repeat, var(--deep);
+  --shade: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 74%, transparent) 34%, transparent 66%);
   transition: transform .16s ease, box-shadow .16s ease;
 }
 .sector-tile b { font-size: .95rem; line-height: 1.25; }
@@ -262,10 +262,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 @media (prefers-reduced-motion: reduce) { .sector-tile, .sector-tile:hover { transition: none; transform: none; } }
 .sector-banner { border-radius: var(--r-card); padding: 26px 24px; min-height: 180px; margin-bottom: 16px; color: #fff; display: flex; flex-direction: column; justify-content: flex-end;
-  background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 78%, transparent) 45%, transparent 100%), var(--photo) center / cover no-repeat, var(--deep); }
+  --shade: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 78%, transparent) 45%, transparent 100%); }
 .sector-banner h2 { margin: 0 0 4px; color: #fff; }
 .sector-banner p { margin: 0; color: rgba(255,255,255,.92); }
-.card-photo { display: block; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--photo) var(--focus, center) center / cover no-repeat, var(--deep); }
+.card-photo { display: block; aspect-ratio: 16 / 9; border-radius: 10px; --shade: none; }
 .card-photo[data-photo="inspector"] { --focus: 80%; }
 .free-card .card-photo { margin: -22px -22px 18px; border-radius: 0; }
 
@@ -787,22 +787,6 @@ td .empty-state { padding: 26px 16px; }
   color: #fff; border-radius: var(--r-feature); padding: 52px 48px 48px; margin-bottom: 22px;
   box-shadow: var(--shadow-float);
 }
-/* Two soft light sources and a hairline grid: depth without a stock photo, and
-   it re-colours with the theme instead of fighting it. */
-.hero-lg::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background:
-    radial-gradient(ellipse 60% 80% at 92% -20%, rgba(255,255,255,.26), transparent 60%),
-    radial-gradient(ellipse 50% 60% at -10% 110%, rgba(255,255,255,.14), transparent 55%);
-}
-.hero-lg::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .13;
-  background-image: linear-gradient(rgba(255,255,255,.6) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(255,255,255,.6) 1px, transparent 1px);
-  background-size: 46px 46px;
-  mask-image: radial-gradient(ellipse 75% 90% at 78% 15%, #000 20%, transparent 72%);
-  -webkit-mask-image: radial-gradient(ellipse 75% 90% at 78% 15%, #000 20%, transparent 72%);
-}
 .hero-lg > * { position: relative; }
 .hero-eyebrow {
   display: inline-flex; align-items: center; gap: 8px;
@@ -995,7 +979,6 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 .hero-lg, .pulse, .drill, .voice-page header {
   background: radial-gradient(ellipse 70% 100% at 95% 0%, var(--deep-2), transparent 70%), var(--deep); color: #fff;
 }
-.hero-lg::before, .hero-lg::after { display: none; }
 .hero-lg h1 { font-size: clamp(2.05rem, 5vw, 3.5rem); }
 .btn-invert { background: var(--lime); border-color: var(--lime); color: #0b1611; }
 .btn-invert:hover { background: #fff; border-color: #fff; color: #0b1611; }
@@ -1144,19 +1127,40 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 [data-photo="sector-water"] { --photo: url("./img/sector-water.webp"); }
 [data-photo="wildlife"] { --photo: url("./img/wildlife.webp"); }
 
+/* The photograph is a layer of its own, so it can move like a slow camera
+   while the shade and the words above it stay still. Each move keeps the
+   layer larger than its frame, so no edge ever shows. */
+.hero-lg, .page-header, .sig, .cta-band, .sector-tile, .sector-banner, .card-photo { position: relative; overflow: hidden; isolation: isolate; background: var(--deep); }
+:is(.hero-lg, .page-header, .sig, .cta-band, .sector-tile, .sector-banner, .card-photo)::before {
+  content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  background: var(--photo) var(--focus, center) var(--rise, center) / cover no-repeat;
+  animation: camera-in 9s ease-in-out infinite alternate;
+}
+:is(.hero-lg, .page-header, .sig, .cta-band, .sector-tile, .sector-banner, .card-photo)::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--shade, var(--veil));
+}
+.page-header::before, .cta-band::before { left: 32%; }
+.sector-tile:nth-child(3n+2)::before, .sig:nth-child(2)::before, .sector-banner::before, a:nth-child(3n+2) > .card-photo::before { animation-name: camera-across; }
+.sector-tile:nth-child(3n)::before, .sig:nth-child(3)::before, .hero-lg::before, a:nth-child(3n) > .card-photo::before { animation-name: camera-out; }
+@keyframes camera-in { from { transform: translate(-2%, 1%) scale(1.06); } to { transform: translate(4%, -3%) scale(1.24); } }
+@keyframes camera-across { from { transform: translate(8%, 2%) scale(1.2); } to { transform: translate(-8%, -2%) scale(1.2); } }
+@keyframes camera-out { from { transform: translate(-5%, 4%) scale(1.26); } to { transform: translate(2%, -1%) scale(1.06); } }
+/* Nothing off screen is animated. */
+.sector-tile, .sig, .card-photo { content-visibility: auto; }
+:root[data-still] :is(.hero-lg, .page-header, .sig, .cta-band, .sector-tile, .sector-banner, .card-photo)::before { animation: none; }
+
 .hero-lg {
-  background: linear-gradient(90deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 88%, transparent) 38%, color-mix(in srgb, var(--deep) 30%, transparent) 72%, transparent 100%),
-    var(--photo-quarry) center / cover, var(--deep);
+  --photo: var(--photo-quarry);
+  --shade: linear-gradient(90deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 88%, transparent) 38%, color-mix(in srgb, var(--deep) 30%, transparent) 72%, transparent 100%);
   padding: 68px 52px 60px;
 }
 .page-header {
-  background: var(--veil), var(--photo) right 42% / 62% auto no-repeat, var(--deep);
   border: 0; color: #fff; padding: 34px 32px; min-height: 168px;
 }
 .page-header h1 { color: #fff; font-size: clamp(1.6rem, 3vw, 2.15rem); }
 .page-header p, .page-header .muted { color: rgba(255,255,255,.88); max-width: 56ch; }
 .page-header a:not(.btn) { color: var(--lime); }
-.sig { background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 88%, transparent) 38%, transparent 82%), var(--photo) var(--focus, center) top / cover no-repeat, var(--deep);
+.sig { --shade: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 88%, transparent) 38%, transparent 82%); --rise: top;
   border: 0; color: #fff; min-height: 340px; display: flex; flex-direction: column; }
 .sig[data-photo="inspector"] { --focus: 88%; }
 .sig[data-photo="community"] { --focus: 22%; }
@@ -1164,16 +1168,17 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 .sig > span { width: 48px; height: 48px; border-radius: 12px; background: var(--deep); display: grid; place-items: center; margin-bottom: auto; }
 .sig h3 { color: #fff; font-size: 1.35rem; margin-top: 20px; }
 .sig p { color: rgba(255,255,255,.9); }
-.cta-band { background: var(--veil), var(--photo-water) right 55% / 60% auto no-repeat, var(--deep); border: 0; }
+.cta-band { --photo: var(--photo-water); border: 0; }
 .cta-band h3 { color: #fff; }
 .cta-band p { color: rgba(255,255,255,.88); }
 @media (max-width: 760px) {
-  .hero-lg { padding: 40px 24px 34px; background: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 82%, transparent) 65%, color-mix(in srgb, var(--deep) 68%, transparent) 100%), var(--photo-quarry) 72% center / cover, var(--deep); }
-  .page-header { min-height: 0; padding: 26px 20px; background: linear-gradient(90deg, color-mix(in srgb, var(--deep) 92%, transparent), color-mix(in srgb, var(--deep) 62%, transparent)), var(--photo) center / cover, var(--deep); }
-  .cta-band { background: linear-gradient(color-mix(in srgb, var(--deep) 84%, transparent), color-mix(in srgb, var(--deep) 84%, transparent)), var(--photo-water) center / cover, var(--deep); }
+  .hero-lg { padding: 40px 24px 34px; --shade: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 82%, transparent) 65%, color-mix(in srgb, var(--deep) 68%, transparent) 100%); --focus: 72%; }
+  .page-header { min-height: 0; padding: 26px 20px; --shade: linear-gradient(90deg, color-mix(in srgb, var(--deep) 92%, transparent), color-mix(in srgb, var(--deep) 62%, transparent)); }
+  .page-header::before, .cta-band::before { left: 0; }
+  .cta-band { --shade: linear-gradient(color-mix(in srgb, var(--deep) 84%, transparent), color-mix(in srgb, var(--deep) 84%, transparent)); }
   .sig { min-height: 260px; }
 }
-@media print { .page-header { background: none; color: #000; } .page-header h1, .page-header p { color: #000; } }
+@media print { .page-header::before, .page-header::after { display: none; } .page-header { background: none; color: #000; } .page-header h1, .page-header p { color: #000; } }
 
 /* ---- Safe work, health & environment, quality ---- */
 .entry-form { gap: 14px; }
@@ -1328,3 +1333,5 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
   .found summary { flex-wrap: wrap; } .found summary > span:first-child { flex-basis: 70%; } .job-steps { display: none; }
 }
 @media print { .sticky-go, .calc-try, .invite { display: none; } }
+
+.footer-link { border: 0; background: none; padding: 8px 4px; font: inherit; color: var(--brand-1); text-decoration: underline; cursor: pointer; }
