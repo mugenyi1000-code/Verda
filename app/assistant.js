@@ -160,8 +160,8 @@ function VerdaAssistant(ctx) {
     add("readings", rd, r => `Monitoring ${r.date}: ${r.parameter} at ${r.point} was ${r.value} ${r.unit}; ${limitWords(r)}`);
     add("ncrs", ncr, r => `Quality problem ${r.date}: ${r.item}, ${r.severity}, found ${r.stage}, ${r.fate}, status ${r.status}${r.cause ? `, cause: ${r.cause}` : ", cause not recorded"}`);
     add("waste", waste, r => `Waste ${r.date}: ${r.kg} kg of ${r.stream} (${r.class}), ${r.route}, carrier ${r.carrier}, licence ${r.licence || "not recorded"}, disposal certificate ${r.certificate ? "held" : "not recorded"}`);
-    add("actions", open, r => `Open action: ${r.title}, due ${r.due}, owner ${r.owner || "not named"}, priority ${r.priority}`);
-    add("actions", acts.filter(a => a.status === "Closed" && within(a.due, from, to)), r => `Closed action: ${r.title}, was due ${r.due}`);
+    add("actions", open, r => `Open action: ${VerdaDuties.discreet(r)}, due ${r.due}, owner ${r.owner || "not named"}, priority ${r.priority}`);
+    add("actions", acts.filter(a => a.status === "Closed" && within(a.due, from, to)), r => `Closed action: ${VerdaDuties.discreet(r)}, was due ${r.due}`);
     add("equipment", mine("equipment"), r => { const g = S.inspectionRegimes[r.regime]; return `Equipment ${r.assetId}${g ? ` (${g.item}, ${g.inspection} every ${g.every} ${g.unit})` : ""}: last inspected ${r.last}, certificate ${r.cert || "not recorded"}`; });
     add("training", training, r => `Training: ${r.person}, ${r.course}, completed ${r.completed}, valid until ${r.expires || "not stated"}`);
     add("healthChecks", checks, r => `Health check ${r.date}: ${r.check}, outcome ${r.outcome}${r.next ? `, next due ${r.next}` : ""}`);
@@ -197,7 +197,7 @@ function VerdaAssistant(ctx) {
   const PAST = { incidents: ["date"], readings: ["date"], training: ["completed"], waste: ["date"], healthChecks: ["date"], chemicals: ["sds"], equipment: ["last"], ncrs: ["date"] };
   function problems(rec) {
     const v = rec.values, def = Tasks.REGISTERS[rec.list], out = [], say = (k, text) => out.push({ k, text });
-    def.fields.forEach(f => { if (f.req && (v[f.k] === "" || v[f.k] === null || v[f.k] === undefined)) say(f.k, `${f.label} is missing${rec.said && rec.said[f.k] ? `. The paper says "${rec.said[f.k]}"` : ""}`); });
+    def.fields.forEach(f => { if (f.req && (v[f.k] === "" || v[f.k] === null || v[f.k] === undefined)) say(f.k, `${f.label} is missing${rec.said && rec.said[f.k] ? `. ${rec.from === "claude" ? "Claude wrote" : "The paper says"} "${rec.said[f.k]}"` : ""}`); });
     (PAST[rec.list] || []).forEach(k => { if (v[k] && v[k] > today()) say(k, `${def.fields.find(f => f.k === k).label} is in the future`); });
     if (rec.list === "readings") {
       if (v.min === "" && v.max === "") say("max", "Enter the limit from your permit. Without one there is nothing to compare with");
@@ -234,7 +234,7 @@ function VerdaAssistant(ctx) {
     const dup = isFiled(rec, client);
     return { ...rec, id: uid("f"), dup, on: !dup && rec.confidence !== "low" && !problems(rec).length };
   };
-  const titleOf = (rec) => { const v = rec.values, f = Tasks.REGISTERS[rec.list].fields; return [v.date || v.completed || v.last || v.period || "", v.desc || v.item || v.person || v.name || v.assetId || v.hazard || v.title || v.what || v.stream || v[f[0].k] || ""].filter(Boolean).join(", "); };
+  const titleOf = (rec) => { const v = rec.values, f = Tasks.REGISTERS[rec.list].fields; return [v.date || v.completed || v.last || v.period || "", v.desc || v.item || v.person || v.name || v.assetId || v.hazard || v.title || v.what || v.stream || (v.hours ? `${fmtNum(v.hours)} hours` : "") || v[f[0].k] || ""].filter((x, i, l) => x && l.indexOf(x) === i).join(", "); };
 
   /* One found entry: tick it, open it, correct it. */
   function recordCard(rec, seen) {
@@ -251,7 +251,7 @@ function VerdaAssistant(ctx) {
           const input = opts ? `<select data-v="${f.k}"><option value="">Choose</option>${opts.map(o => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
             : f.type === "area" ? `<textarea data-v="${f.k}" rows="3">${esc(v)}</textarea>` : `<input data-v="${f.k}" type="${f.type}" ${f.type === "number" ? `step="any"` : ""} value="${esc(String(v))}" />`;
           return `<label class="${f.type === "area" ? "field-wide" : ""} ${wrong.some(w => w.k === f.k) ? "field-bad" : ""}">${esc(f.label)}${f.req ? "" : ` <span class="muted">(optional)</span>`}${input}</label>`;
-        }).join("")}</div></details></li>`;
+        }).join("")}</div>${rec.from === "claude" ? `<div class="modal-actions"><button class="btn btn-sm" data-refuse>Don't add<span class="sr-only">: ${esc(titleOf(rec))}</span></button></div>` : ""}</details></li>`;
   }
   /* Changing a field redraws only its own card, so the page never jumps. */
   function wireRecords(root, list, client, seen, changed) {
@@ -772,7 +772,7 @@ function VerdaAssistant(ctx) {
     const rows = due30().slice(0, 150).map((d, i) => ({ id: `D${i + 1}`, site: d.site, key: VerdaDuties.keyOf(d), text: `${d.kind}: ${cut(d.mail || d.what, 240)}${d.site ? `, at ${d.site}` : ""}, ${VerdaDuties.dueText(d.days)} (${d.due})` }));
     const sites = s.clients.map(c => c.name);
     const got = Tasks.cleanPlan(await ask("plan", { today: t, question, sites, team: team.map(({ id, name }) => ({ id, name })), duties: rows.map(({ id, text }) => ({ id, text })),
-      actions: open.slice(0, 100).map((a, i) => ({ id: `A${i + 1}`, text: `${cut(a.title, 240)}${a.client ? `, at ${a.client}` : ""}, owner ${cut(a.owner, 60) || "nobody"}, ${a.due ? VerdaDuties.dueText(daysUntil(a.due)) : "no date"}` })) }, null, signal),
+      actions: open.slice(0, 100).map((a, i) => ({ id: `A${i + 1}`, text: `${cut(VerdaDuties.discreet(a), 240)}${a.client ? `, at ${a.client}` : ""}, owner ${cut(a.owner, 60) || "nobody"}, ${a.due ? VerdaDuties.dueText(daysUntil(a.due)) : "no date"}` })) }, null, signal),
       { today: t, sites, team, duties: rows, open: open.map(a => ({ title: a.title, site: a.client || "" })) });
     keepPlan(got.summary || (got.tasks.length ? "" : "Nothing new to plan."), "ai", got.tasks.map(x => ({ ...x, remind: x.remind || (x.due ? remindFor(x.due) : ""),
       owner: x.owner ? team.find(m => m.id === x.owner).real : "", covers: x.covers.map(id => rows.find(r => r.id === id).key) })));
@@ -860,11 +860,96 @@ function VerdaAssistant(ctx) {
 
   /* -------------------------------- SECTION ------------------------------ */
   let tab = "job";
+  /* ------------------------------ INSIDE CLAUDE -------------------------
+     What Claude prepared waits here. The server holds the list, so everybody in
+     the team sees the same one and an entry can only be decided once. */
+  const waiting = new Map();   // corrections survive a change of tab
+  const when = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  async function claudeView(box, note) {
+    const intro = `<h2>Use Verda inside Claude</h2><p>Ask Claude about your sites in your own words. It looks up your records, works out figures with Verda's calculators, and prepares entries for you to approve here.</p>`;
+    const tries = `<h3>Things to ask</h3><ul><li>"What is overdue at my sites, and what should I do first?"</li><li>"Write the monthly report for North quarry from Verda's records."</li><li>"Here is our accident book. Prepare the entries in Verda."</li><li>"Is a 5 tonne sling enough for this lift?"</li></ul>`;
+    if (!ctx.syncable()) { box.innerHTML = `<div class="card">${intro}<p>This starts once Verda is on its server and you are signed in.</p>${tries}</div>`; return; }
+    const org = st().org.id;
+    if (!box.querySelector("[data-claude]")) box.innerHTML = `<p class="muted">One moment.</p>`;
+    let d;
+    try {
+      d = await ctx.api().connector.get(org);
+      // An entry for a site this device has not heard of yet.
+      if (d.waiting.some(p => p.siteId && !st().clients.some(c => c.serverId === p.siteId))) await ctx.syncBoth();
+    } catch (err) {
+      if (tab !== "claude" || !box.isConnected) return;
+      box.innerHTML = `<div class="card">${intro}<p class="calc-invalid" role="alert">${ctx.unreachable(err) ? "Verda did not answer. Check your signal and try again." : esc(err.message)}</p><button class="btn btn-primary">Try again</button></div>`;
+      box.querySelector("button").addEventListener("click", () => claudeView(box)); return;
+    }
+    if (tab !== "claude" || !box.isConnected || !ctx.syncable() || st().org.id !== org) return;
+    const look = d.role === "viewer", nameOf = (id) => (st().clients.find(c => c.serverId === id) || {}).name;
+    [...waiting.keys()].forEach(id => { if (!d.waiting.some(p => p.id === id)) waiting.delete(id); });
+    d.waiting.forEach(p => {
+      const client = nameOf(p.siteId); if (!client || !Tasks.REGISTERS[p.list]) return;
+      const had = waiting.get(p.id), r = had || { list: p.list, values: Object.fromEntries(Tasks.REGISTERS[p.list].fields.map(f => [f.k, p.fields[f.k] ?? ""])), said: p.said, why: [p.why, `Prepared by ${p.who} with Claude, ${when(p.at)}.`].filter(Boolean).join(" "), from: "claude", confidence: "high" };
+      if (had) { had.dup = isFiled(had, client); if (had.dup) had.on = false; }
+      else waiting.set(p.id, { ...prepare(r, client), id: p.id, client });
+    });
+    const recs = [...waiting.values()], sites = [...new Set(recs.map(r => r.client))], ready = () => recs.filter(r => r.on && !problems(r).length), rest = () => recs.filter(r => !r.on);
+    const safe = /^https:/.test(d.address);
+    box.innerHTML = `<div data-claude>
+      ${note ? `<div class="card" role="status"><p>${esc(note)}</p></div>` : ""}
+      ${recs.length ? `<div class="card"><h2>${plural(recs.length, "entry", "entries")} from Claude to check</h2><p>${look ? "You can look. A member of the team approves them." : "Open an entry to see or correct it. Only what you save enters your registers."}</p>
+        ${sites.map(s => `<h3>${esc(s)}</h3><ul class="found-list" data-site="${esc(s)}">${recs.filter(r => r.client === s).map(r => recordCard(r)).join("")}</ul>`).join("")}
+        ${look ? "" : `<div class="modal-actions"><button class="btn btn-primary" data-save></button><button class="btn" data-rest></button></div>`}<p class="calc-invalid" role="alert" data-bad hidden></p></div>` : ""}
+      <div class="card">${intro}
+        <label>Verda's address for Claude<input readonly value="${esc(d.address)}" data-address /></label><button class="btn btn-sm" data-copy>Copy the address</button>
+        ${safe ? "" : `<p class="calc-invalid">This address works only on this computer. Claude needs Verda on a public https address.</p>`}
+        <h3>How to add it</h3>
+        <ol><li>In Claude, open <strong>Customize</strong>, then <strong>Connectors</strong>.</li><li>Choose <strong>Add</strong>, then <strong>Add custom connector</strong>, and paste the address.</li><li>Press <strong>Connect</strong>. Verda opens and asks for your permission.</li></ol>
+        <p class="muted small">On a Team or Enterprise plan, an owner adds it first, in Organization settings under Connectors. Then each person connects.</p>
+        ${tries}</div>
+      <div class="card"><h2>Connected</h2>${d.connections.length ? `<ul class="link-list">${d.connections.map(c => `<li data-con="${esc(c.id)}"><span><strong>${esc(c.app)}</strong><small>${esc(c.who)}, since ${when(c.since)}. ${c.lastUsed ? `Last used ${when(c.lastUsed)}.` : "Not used yet."} ${c.prepares ? "Reads, and prepares entries." : "Reads only."}</small></span><button class="btn btn-sm" data-end>Disconnect<span class="sr-only"> ${esc(c.app)}, ${esc(c.who)}</span></button></li>`).join("")}</ul>` : `<p>Nobody has connected Claude yet.</p>`}</div></div>`;
+
+    box.querySelector("[data-copy]").addEventListener("click", (e) => ctx.copyText(e.currentTarget, d.address));
+    box.querySelectorAll("[data-end]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("Disconnect? Claude can then no longer look into Verda. You can connect again later.")) return;
+      b.disabled = true;
+      try { await ctx.api().connector.end(org, b.closest("[data-con]").dataset.con); claudeView(box, "Disconnected."); }
+      catch (err) { claudeView(box, err.status === 404 ? "" : "Verda did not answer, so Claude is still connected. Try again."); }
+    }));
+    if (!recs.length) return;
+    if (look) { box.querySelectorAll(".found input, .found select, .found textarea, [data-refuse]").forEach(i => { i.disabled = true; }); return; }
+    const save = box.querySelector("[data-save]"), drop = box.querySelector("[data-rest]"), bad = box.querySelector("[data-bad]");
+    const label = () => { const n = ready().length, m = rest().length; save.textContent = n ? `Save ${plural(n, "entry", "entries")}` : "Tick what you want to save"; save.disabled = !n; drop.hidden = !m; drop.textContent = `Don't add the ${m === recs.length ? "" : "other "}${m}`; };
+    /* One at a time: on a weak line, what went through is saved and the rest waits. */
+    const each = async (list, act, said) => {
+      let done = 0, gone = 0;
+      box.querySelectorAll("button, .found input, .found select, .found textarea").forEach(b => { b.disabled = true; });
+      for (const r of list) {
+        try { await act(r); waiting.delete(r.id); done++; }
+        catch (err) {
+          if (err.status === 409) { waiting.delete(r.id); gone++; continue; }
+          await claudeView(box, [done ? said(done) : "", ctx.unreachable(err) ? "Verda did not answer, so the rest is still waiting." : err.message].filter(Boolean).join(" ")); return;
+        }
+      }
+      claudeView(box, [done ? said(done) : "", gone ? `${plural(gone, "entry was", "entries were")} already dealt with by somebody else.` : ""].filter(Boolean).join(" "));
+    };
+    const refuse = (list) => each(list, (r) => ctx.api().connector.refuse(org, r.id), n => `${plural(n, "entry", "entries")} not added.`);
+    box.querySelectorAll("[data-site]").forEach(ul => {
+      wireRecords(ul, recs, ul.dataset.site, () => "", label);
+      ul.addEventListener("click", (e) => { const b = e.target.closest("[data-refuse]"); if (b) refuse([waiting.get(b.closest("[data-rec]").dataset.rec)]); });
+    });
+    save.addEventListener("click", () => each(ready(), async (r) => {
+      const row = toRow(r, r.client), made = await ctx.api().connector.save(org, r.id, { list: r.list, ...ctx.recordBody(r.list, row) });
+      // A sync running at the same moment may have brought it down already.
+      if (!st()[r.list].some(x => x.serverId === made.id)) { row.serverId = made.id; st()[r.list].push(row); }
+      ctx.save();
+    }, n => `${plural(n, "entry", "entries")} saved in your registers.`));
+    drop.addEventListener("click", () => { const l = rest(); if (confirm(`Leave out ${plural(l.length, "entry", "entries")}? They will be taken off this list.`)) refuse(l); });
+    label();
+  }
+
   function render(main) {
     const asked = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
-    if (["job", "plan", "ask", "history"].includes(asked)) tab = asked;
+    if (["job", "plan", "ask", "history", "claude"].includes(asked)) tab = asked;
     const el = h(`<section class="assistant" data-job><div class="page-header"><div class="page-header-text"><h1>${esc(T().assistant)}</h1><p class="muted">Photograph your papers. Verda files them, audits the site and writes the report. You check and sign.</p></div></div>
-      <div class="tabs">${[["job", "Do a job"], ["plan", "Plan"], ["ask", "Ask"], ["history", "History"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-join></div><div data-view><p class="muted">One moment.</p></div></section>`);
+      <div class="tabs">${[["job", "Do a job"], ["plan", "Plan"], ["ask", "Ask"], ["history", "History"], ["claude", "Claude"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-join></div><div data-view><p class="muted">One moment.</p></div></section>`);
     main.appendChild(el);
     let turn = 0;
     redraw = async (top) => {
@@ -875,7 +960,7 @@ function VerdaAssistant(ctx) {
       const view = el.querySelector("[data-view]"), join = el.querySelector("[data-join]");
       join.innerHTML = c.join ? `<div class="card"><h2>Create a free account to use the AI</h2><p>Using Verda is free. What you have entered here is kept.</p><div class="modal-actions"><button class="btn btn-primary" data-up>Sign up free</button><button class="btn" data-in>Log in</button></div></div>` : "";
       if (c.join) { join.querySelector("[data-up]").addEventListener("click", () => ctx.openAuthModal("signup")); join.querySelector("[data-in]").addEventListener("click", () => ctx.openAuthModal("login")); }
-      ({ job: () => jobView(view, c), plan: () => planView(view, c), ask: () => askView(view, c), history: () => historyView(view) })[tab]();
+      ({ job: () => jobView(view, c), plan: () => planView(view, c), ask: () => askView(view, c), history: () => historyView(view), claude: () => claudeView(view) })[tab]();
       if (top === true) { window.scrollTo(0, 0); const t = view.querySelector("h2"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
     };
     el.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; redraw(); }));
@@ -888,6 +973,9 @@ function VerdaAssistant(ctx) {
     const el = h(`<div class="card invite"><div class="invite-text"><h2>${open ? `Carry on with ${esc(open.title)}?` : "What do you need today?"}</h2><p>${open ? `You stopped at: ${esc((STEPS.find(s => s[0] === open.step) || STEPS[0])[1])}.` : "Show Verda your papers. It files them, audits the site and writes the report. Free to use: you pay only to download the report."}</p></div>
       <div class="modal-actions">${open ? `<button class="btn btn-primary" data-carry>Carry on</button><button class="btn" data-start>Start a new job</button>` : `<button class="btn btn-primary" data-start>Let Verda do it</button><button class="btn" data-ask>Ask a question</button>`}</div></div>`);
     const to = (t, id) => { tab = t; if (id !== undefined) { st().ui.job = id; save(); } location.hash = "#/assistant"; };
+    if (ctx.syncable()) ctx.api().connector.get(st().org.id).then(d => {
+      if (d.waiting.length && el.isConnected) el.querySelector(".invite-text").appendChild(h(`<p><a href="#/assistant?tab=claude">${plural(d.waiting.length, "entry", "entries")} from Claude ${d.waiting.length === 1 ? "waits" : "wait"} for your approval</a></p>`));
+    }).catch(() => { /* no signal: the list is under Claude */ });
     el.querySelector("[data-start]").addEventListener("click", () => to("job", ""));
     if (open) el.querySelector("[data-carry]").addEventListener("click", () => to("job", open.id)); else el.querySelector("[data-ask]").addEventListener("click", () => to("ask"));
     return el;

@@ -32,7 +32,8 @@ const TENANT_TABLES = {
   credit_ledger: { softDelete: false, touch: false },
   payments: { softDelete: false, touch: true },
   subscriptions: { softDelete: false, touch: true },
-  concerns: { softDelete: false, touch: true }
+  concerns: { softDelete: false, touch: true },
+  proposals: { softDelete: false, touch: false }
 };
 
 function assertTenantTable(table) {
@@ -115,14 +116,12 @@ export async function createRecord(orgId, userId, data) {
     const site = await getForOrg("sites", orgId, data.siteId);
     if (!site) throw Object.assign(new Error("site not found in this organisation"), { statusCode: 400 });
   }
-  return one(
-    `insert into records (id, org_id, site_id, kind, occurred_on, status, severity, title, payload, created_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10) returning *`,
-    [newId("rec"), orgId, data.siteId || null, data.kind, data.occurredOn || null,
-     data.status || null, data.severity || null, data.title || null,
-     JSON.stringify(data.payload || {}), userId]
-  );
+  return one(INSERT_RECORD, recordValues(orgId, userId, data));
 }
+const INSERT_RECORD = `insert into records (id, org_id, site_id, kind, occurred_on, status, severity, title, payload, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10) returning *`;
+const recordValues = (orgId, userId, data) => [newId("rec"), orgId, data.siteId || null, data.kind, data.occurredOn || null,
+  data.status || null, data.severity || null, data.title || null, JSON.stringify(data.payload || {}), userId];
 
 /* The kind and the site are fixed when a record is filed; what happens to it
    afterwards is not. */
@@ -147,6 +146,11 @@ export async function listRecords(orgId, { kind, siteId, limit = 200 } = {}) {
     where: clauses.join(" and "), params,
     order: "coalesce(occurred_on, created_at::date) desc, created_at desc", limit
   });
+}
+
+export async function countRecords(orgId) {
+  assertOrg(orgId);
+  return (await query("select kind, count(*)::int as n from records where org_id = $1 and deleted_at is null group by kind", [orgId])).map(r => ({ kind: r.kind, n: Number(r.n) }));
 }
 
 /* ---- reports ---- */
@@ -619,6 +623,10 @@ export async function memberOf(orgId, userId) {
       where m.org_id = $1 and m.user_id = $2 and u.deleted_at is null and o.deleted_at is null`, [orgId, userId]);
 }
 
+export const memberRole = (orgId, userId) => one(
+  `select m.org_id, m.role from memberships m join orgs o on o.id = m.org_id
+    where m.org_id = $1 and m.user_id = $2 and o.deleted_at is null`, [orgId, userId]);
+
 /* The registers of one organisation, in the shape the browser keeps them, so
    the shared rules in duties.cjs can read either. */
 const LIST_OF = { action: "actions", equipment: "equipment", training: "training", subcontractor: "subcontractors", permit: "permits",
@@ -677,3 +685,46 @@ export const finishJob = (id, status, note) => query(
 export const retryJob = (id, runAt) => query(`update jobs set run_at = $2, locked_until = null where id = $1`, [id, runAt]);
 export const forgetOldJobs = (now) => query(
   `delete from jobs where status <> 'waiting' and created_at < $1`, [new Date(now.getTime() - 365 * 24 * 3600_000)]);
+
+/* ---- what Claude prepared ---- */
+
+export async function addProposal(orgId, userId, { siteId, list, fields, said, why }) {
+  assertOrg(orgId);
+  return one(
+    `insert into proposals (id, org_id, site_id, user_id, list, fields, said, why) values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8) returning id`,
+    [newId("prop"), orgId, siteId || null, userId, list, JSON.stringify(fields), JSON.stringify(said || {}), why || null]);
+}
+export async function listProposals(orgId, { status, userId, limit = 200 } = {}) {
+  assertOrg(orgId);
+  const args = [orgId], also = (sql, v) => { args.push(v); return ` and ${sql} = $${args.length}`; };
+  return query(
+    `select p.id, p.list, p.fields, p.said, p.why, p.status, p.site_id, p.created_at, p.decided_at, s.name as site, u.name as user_name
+       from proposals p join users u on u.id = p.user_id left join sites s on s.id = p.site_id
+      where p.org_id = $1${status ? also("p.status", status) : ""}${userId ? also("p.user_id", userId) : ""}
+      order by p.created_at desc limit ${Number(limit)}`, args);
+}
+/* Saving writes the record and closes the proposal in one step, so two people
+   pressing Save together file one record. Returns null if it was already decided. */
+export async function saveProposal(orgId, userId, id, kind, data) {
+  assertOrg(orgId);
+  if (data.siteId && !await getForOrg("sites", orgId, data.siteId)) throw Object.assign(new Error("site not found in this organisation"), { statusCode: 400 });
+  return tx(async (t) => {
+    const mine = await t.one(
+      `update proposals set status = 'saved', decided_by = $3, decided_at = now()
+        where org_id = $1 and id = $2 and status = 'waiting' returning id`, [orgId, id, userId]);
+    if (!mine) return null;
+    const rec = await t.one(INSERT_RECORD, recordValues(orgId, userId, { ...data, kind }));
+    await t.query("update proposals set record_id = $2 where id = $1", [id, rec.id]);
+    return rec;
+  });
+}
+export async function refuseProposal(orgId, userId, id) {
+  assertOrg(orgId);
+  return one(`update proposals set status = 'refused', decided_by = $3, decided_at = now()
+               where org_id = $1 and id = $2 and status = 'waiting' returning id`, [orgId, id, userId]);
+}
+
+/* What the register lists are called in the browser, and on the server. */
+export const KIND_OF = { incidents: "incident", actions: "action", risks: "risk", training: "training", equipment: "equipment", subcontractors: "subcontractor",
+  workforce: "workforce", permits: "permit", jsas: "jsa", talks: "talk", readings: "reading", healthChecks: "healthcheck", chemicals: "chemical",
+  waste: "waste", ncrs: "ncr", measurements: "measurement", audits: "audit" };

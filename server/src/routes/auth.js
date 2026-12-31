@@ -7,6 +7,7 @@ import { audit, addCreditsIn } from "../lib/repo.js";
 import { config } from "../config.js";
 import { createHash, randomBytes } from "node:crypto";
 import { sendMail, passwordResetMessage } from "../lib/mailer.js";
+import { endAllForUser } from "../lib/connections.js";
 import { makeLimiter } from "../lib/limits.js";
 
 const tokenHash = (t) => createHash("sha256").update(t).digest("hex");
@@ -162,6 +163,7 @@ export default async function authRoutes(app) {
     /* Every existing session goes. Whoever asked for the reset may be locking
        someone else out, and that is the point. */
     await revokeAllForUser(row.user_id);
+    await endAllForUser(row.user_id);              // and every Claude connection
     await audit({ userId: row.user_id, action: "auth.reset_completed", entity: "user", entityId: row.user_id, ip: req.ip });
 
     const { token: sessionToken, expiresAt } = await createSession(row.user_id, {
@@ -191,6 +193,7 @@ export default async function authRoutes(app) {
     await query(`update sessions set revoked_at = now()
                  where user_id = $1 and revoked_at is null and token_hash <> $2`,
       [req.user.id, tokenHash(req.cookies?.[COOKIE] || "")]);
+    await endAllForUser(req.user.id);
     return { ok: true };
   });
 

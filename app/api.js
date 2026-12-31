@@ -159,6 +159,15 @@
       stop: (token) => call("POST", "/api/reminders/stop", { token })
     },
 
+    // Verda inside Claude: who is connected, and what is waiting for a yes.
+    connector: {
+      get: (orgId) => call("GET", `/api/orgs/${orgId}/connector`),
+      end: (orgId, id) => call("DELETE", `/api/orgs/${orgId}/connector/${id}`),
+      save: (orgId, id, d) => call("POST", `/api/orgs/${orgId}/proposals/${id}/save`, d),
+      refuse: (orgId, id) => call("POST", `/api/orgs/${orgId}/proposals/${id}/refuse`),
+      answer: (d) => call("POST", "/api/connector/answer", d)
+    },
+
     voice: {
       // Public: the poster's code, or the reporter's own code, is enough.
       site: (code) => call("GET", `/api/voice/${encodeURIComponent(code)}`),

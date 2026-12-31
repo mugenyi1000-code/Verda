@@ -10,7 +10,7 @@ const KINDS = ["incident", "action", "risk", "training", "inspection", "workforc
   "journey", "audit"];
 
 /* A reminder that cannot be queued must not make a saved action look unsaved. */
-const remindAbout = (req, rec) => forAction(req.orgId, req.user.id, rec)
+export const remindAbout = (req, rec) => forAction(req.orgId, req.user.id, rec)
   .catch(err => req.log.error({ err: err.message }, "a reminder could not be queued"));
 
 export default async function dataRoutes(app) {

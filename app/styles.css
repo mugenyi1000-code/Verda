@@ -1421,3 +1421,11 @@ body:not(.standalone):has(.consent) { padding-bottom: 150px; }
 .screen-check { color: var(--warn); font-weight: 600; }
 #scr-known details { margin-top: 14px; } #scr-known summary { padding: 11px 0; cursor: pointer; font-weight: 600; }
 @media (max-width: 900px) { .screen-grid { grid-template-columns: minmax(0, 1fr); } #scr-chat .chat-log { max-height: none; } }
+
+/* Verda inside Claude */
+.link-list { list-style: none; margin: 0; padding: 0; } .link-list li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.link-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .link-list small { display: block; color: var(--muted); }
+.shared-card.narrow form ul { padding-left: 20px; margin: 0 0 12px; }
+[data-may][hidden] { display: none; }
+.found [data-refuse] { margin: 0 0 12px; }
+[data-claude] .card h3 { margin-top: 20px; } [data-claude] .link-list { margin: 0; }

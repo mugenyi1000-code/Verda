@@ -14,6 +14,7 @@ import shareRoutes from "./routes/shares.js";
 import paymentRoutes from "./routes/payments.js";
 import reminderRoutes from "./routes/reminders.js";
 import voiceRoutes from "./routes/voice.js";
+import connectorRoutes, { NO_COOKIE } from "./routes/connector.js";
 import webRoutes from "./routes/web.js";
 import { one } from "./db.js";
 
@@ -49,13 +50,15 @@ export async function buildApp({ logger = false } = {}) {
      method must carry an Origin this server recognises. */
   app.addHook("onRequest", async (req, reply) => {
     if (SAFE.has(req.method)) return;
+    // These never look at the cookie, so another site has nothing to borrow.
+    if (NO_COOKIE.has(req.routeOptions?.url)) return;
     const origin = req.headers.origin;
     if (origin && !config.allowedOrigins.includes(origin)) {
       return reply.code(403).send({ error: "origin not allowed" });
     }
   });
 
-  app.addHook("preHandler", async (req) => { await attachUser(req); });
+  app.addHook("preHandler", async (req) => { if (!NO_COOKIE.has(req.routeOptions?.url)) await attachUser(req); });
 
   /* Security headers. The API serves JSON, never markup, so its policy is as
      tight as it goes. The app's own pages set theirs in routes/web.js. */
@@ -106,6 +109,7 @@ export async function buildApp({ logger = false } = {}) {
   await app.register(paymentRoutes);
   await app.register(voiceRoutes);
   await app.register(reminderRoutes);
+  await app.register(connectorRoutes);
   await app.register(webRoutes);
 
   return app;

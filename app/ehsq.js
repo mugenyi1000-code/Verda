@@ -15,15 +15,30 @@ const VerdaEHSQ = (() => {
     sqrt: Math.sqrt, pow: Math.pow, min: Math.min, max: Math.max, abs: Math.abs,
     cosd: (deg) => Math.cos(deg * Math.PI / 180), tand: (deg) => Math.tan(deg * Math.PI / 180)
   };
+  /* Read, not run: the hosted page's security policy forbids turning text into
+     code, and a formula never needs it. Unknown words give no answer. */
   function evalFormula(expr, vars) {
-    if (!/^[\d\s+\-*/().,a-zA-Z_]+$/.test(expr)) return null;
-    const names = [...Object.keys(vars), ...Object.keys(FNS)];
-    const values = [...Object.keys(vars).map(k => Number(vars[k])), ...Object.values(FNS)];
-    try {
-      // eslint-disable-next-line no-new-func
-      const out = Function(...names, `"use strict"; return (${expr});`)(...values);
-      return Number.isFinite(out) ? out : null;
-    } catch (e) { return null; }
+    const words = String(expr).match(/\d+\.?\d*(?:e[+-]?\d+)?|\.\d+|[A-Za-z_]\w*|[-+*/(),]|\S/g) || [];
+    let at = 0;
+    const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const need = (w) => { if (words[at++] !== w) throw new Error("formula"); };
+    const sum = () => { let v = product(); while (words[at] === "+" || words[at] === "-") v = words[at++] === "+" ? v + product() : v - product(); return v; };
+    const product = () => { let v = factor(); while (words[at] === "*" || words[at] === "/") v = words[at++] === "*" ? v * factor() : v / factor(); return v; };
+    const factor = () => {
+      const w = words[at++];
+      if (w === "-") return -factor();
+      if (w === "+") return factor();
+      if (w === "(") { const v = sum(); need(")"); return v; }
+      if (/^[\d.]/.test(w || "")) { const v = Number(w); if (Number.isNaN(v)) throw new Error("formula"); return v; }
+      if (own(vars, w)) return Number(vars[w]);
+      if (!own(FNS, w)) throw new Error("formula");
+      need("(");
+      const args = [sum()];
+      while (words[at] === ",") { at++; args.push(sum()); }
+      need(")");
+      return FNS[w](...args);
+    };
+    try { const v = sum(); return at === words.length && Number.isFinite(v) ? v : null; } catch (e) { return null; }
   }
 
   /* ------------------------------ CALCULATORS ----------------------------
@@ -423,7 +438,29 @@ const VerdaEHSQ = (() => {
     return Object.values(by).filter(g => g.length >= 3).map(g => ({ client: g[0].client, stage: g[0].stage, count: g.length }));
   }
 
-  return { evalFormula, calculators, permitClashes, GAS, gasProblems, suggestHazards, permitHazard, mediumHazard, pickTalk, trend, outside, CHEM_CLASSES, chemClashes, spc, repeats };
+  /* One figure of a calculator, and whether it is on the right side of its limit. */
+  function answer(output, vars) {
+    const value = evalFormula(output.expr, vars), c = output.compare;
+    if (!c || c.limit === undefined || value === null) return { value, verdict: null };
+    const good = c.good === "lower" ? value <= c.limit : value >= c.limit;
+    return { value, verdict: { good, text: good ? c.ok || "Within the limit you entered" : c.bad || "Above the limit you entered" } };
+  }
+  /* Events for every `base` hours worked. With no hours a rate is not known: a
+     zero would read as good news. */
+  function safetyRates(incidents, workforce, classes, base) {
+    const total = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0), hours = total(workforce, "hours");
+    const n = (rate) => incidents.filter(i => { const c = classes.find(x => x.code === i.classification); return !!c && c.counts.includes(rate); }).length;
+    const per = (events) => hours ? (events * base) / hours : null, daysLost = total(incidents, "daysLost"), recordable = n("trifr"), nearMiss = n("nearmiss");
+    return { hours, headcount: total(workforce, "headcount"), female: total(workforce, "female"),
+      fatalities: incidents.filter(i => i.classification === "FAT").length, daysLost, recordable, nearMiss,
+      ltifr: per(n("ltifr")), trifr: per(recordable), aifr: per(n("aifr")), severity: per(daysLost), nearmissrate: per(nearMiss),
+      nmratio: recordable ? nearMiss / recordable : null, incidents: incidents.length };
+  }
+
+  const HEALTH_CHECKS = ["Hearing test (noise)", "Lung function (dust, fumes, silica)", "Hand-arm vibration check", "Skin check (chemicals, cement, oils)", "Blood test for metals (lead, mercury)", "Eyesight (drivers, crane operators)",
+    "Fitness for work at height", "Fitness for confined spaces", "Food handler check", "Radiation worker medical", "Before starting work", "Return to work after illness or injury", "On leaving the job"];
+
+  return { evalFormula, answer, safetyRates, HEALTH_CHECKS, calculators, permitClashes, GAS, gasProblems, suggestHazards, permitHazard, mediumHazard, pickTalk, trend, outside, CHEM_CLASSES, chemClashes, spc, repeats };
 })();
 
 if (typeof VERDA_SEED !== "undefined") VERDA_SEED.calculators.push(...VerdaEHSQ.calculators);

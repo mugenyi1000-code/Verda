@@ -179,6 +179,12 @@
   }
 
   const onTheWay = new Set();   // rows being sent now: a second pass must not file them twice
+  const recordBody = (listName, item) => {
+    const def = RECORD_KINDS[listName];
+    return { kind: def.kind, siteId: siteIdFor(item.client) || null, occurredOn: def.on(item) || null, status: item.status || null,
+      severity: item.severity || item.priority || null, title: String(def.title(item) || "").slice(0, 200), payload: item };
+  };
+
   async function pushRecord(listName, item) {
     const def = RECORD_KINDS[listName];
     if (!syncable() || !def || item.serverId || onTheWay.has(item)) return false;
@@ -188,15 +194,7 @@
     if (local && !local.serverId) throw new Error(`"${item.client}" is not on the server yet`);
     onTheWay.add(item);
     let rec;
-    try { rec = await api().records.create(state.org.id, {
-      kind: def.kind,
-      siteId: siteIdFor(item.client) || null,
-      occurredOn: def.on(item) || null,
-      status: item.status || null,
-      severity: item.severity || item.priority || null,
-      title: String(def.title(item) || "").slice(0, 200),
-      payload: item
-    }); } finally { onTheWay.delete(item); }
+    try { rec = await api().records.create(state.org.id, recordBody(listName, item)); } finally { onTheWay.delete(item); }
     item.serverId = rec.id;
     delete item.pendingSync;
     save();
@@ -941,7 +939,8 @@
   const assistant = () => theAssistant || (theAssistant = VerdaAssistant({
     state: () => state, S: VERDA_SEED, T, esc, icon, h, uid, save, today, addDays, addMonths, daysUntil, statusBadge, plural, fmtNum,
     syncable, api, queueUpdate, queuePush, addRow, raiseAction, obligations, concernRows, HEALTH_CHECKS, currentClient, setCurrentClient,
-    clientOptions, compressImage, dataUrlToBlob, payForReport, owes, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove, team
+    clientOptions, compressImage, dataUrlToBlob, payForReport, owes, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove, team,
+    unreachable, recordBody, syncBoth, copyText: copyInto
   }));
 
   const SECTIONS = [
@@ -1093,9 +1092,9 @@
   function standaloneRoute() {
     const raw = location.hash.replace(/^#\//, "");
     const [path, qs] = raw.split("?");
-    if (path !== "shared" && path !== "reset" && path !== "voice" && path !== "stop-reminders") return null;
+    if (path !== "shared" && path !== "reset" && path !== "voice" && path !== "stop-reminders" && path !== "connect") return null;
     const params = new URLSearchParams(qs || "");
-    return { path, token: params.get({ shared: "t", voice: "s" }[path] || "token") || "" };
+    return { path, params, token: params.get({ shared: "t", voice: "s" }[path] || "token") || "" };
   }
 
   function route() {
@@ -1107,6 +1106,7 @@
       if (standalone.path === "shared") renderSharedReport(main, standalone.token);
       else if (standalone.path === "voice") renderVoicePublic(main, standalone.token);
       else if (standalone.path === "stop-reminders") renderStopReminders(main, standalone.token);
+      else if (standalone.path === "connect") renderConnect(main, standalone.params);
       else renderPasswordReset(main, standalone.token);
       return;
     }
@@ -1124,6 +1124,53 @@
     addPageHeaderIllustration(main, id);
     updateCreditsChip();
     updateFooter();
+  }
+
+  /* ------------------------ LETTING CLAUDE IN ----------------------------
+     Claude sent the person here. The server checks where the answer may go;
+     this page only asks. */
+  async function renderConnect(main, params) {
+    main.innerHTML = `<div class="shared-wrap"><div class="shared-card narrow" data-connect><h1>Connect Claude to Verda</h1><p class="muted">One moment.</p></div></div>`;
+    const box = main.querySelector("[data-connect]"), say = (html) => { box.innerHTML = `<h1>Connect Claude to Verda</h1>${html}`; };
+    if (!apiOn()) return say("<p>This page works on the Verda server, when you come from Claude.</p>");
+    let me;
+    try { me = await api().auth.me(); }
+    catch (err) {
+      if (!box.isConnected) return;
+      if (unreachable(err)) { say(`<p>Verda did not answer.</p><button class="btn btn-primary">Try again</button>`); box.querySelector("button").addEventListener("click", route); return; }
+      say(`<p>Log in to Verda first. Claude never sees your password.</p><div class="modal-actions"><button class="btn btn-primary" data-in>Log in</button><button class="btn" data-up>Sign up free</button></div>`);
+      box.querySelector("[data-in]").addEventListener("click", () => openAuthModal("login"));
+      box.querySelector("[data-up]").addEventListener("click", () => openAuthModal("signup"));
+      return;
+    }
+    if (!box.isConnected) return;
+    const onComputer = /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(params.get("redirect_uri") || "");
+    say(`<p>${onComputer ? "Claude Code, on this computer," : "Claude"} asks to use Verda as <strong>${esc(me.user.name)}</strong> (${esc(me.user.email)}).</p>
+      <form><label>Company<select name="org">${me.orgs.map(o => `<option value="${esc(o.id)}" ${state.org && state.org.id === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>
+        <h2>Claude will be able to</h2>
+        <ul><li>read this company's sites, records and reports, and what is due</li><li>use Verda's calculators, checklists and country rules</li></ul>
+        <label class="check" data-may><input type="checkbox" name="prepare" checked /><span>Prepare new entries. Each one waits in Verda until somebody approves it.</span></label>
+        <h2>Claude will never</h2>
+        <ul><li>change or delete a record</li><li>read the names or results in your health checks</li><li>see concerns sent in by the community</li></ul>
+        <p class="muted small">What Claude looks up goes to Anthropic, in the United States, under your own Claude account and its settings. You can disconnect at any time in the Verda Assistant, under Claude.</p>
+        <p><strong>Did you press Connect in Claude yourself, just now?</strong> If not, choose "Not now".</p>
+        <p class="calc-invalid" role="alert" hidden></p>
+        <div class="modal-actions"><button class="btn btn-primary" name="yes">Connect</button><button class="btn" type="button" data-no>Not now</button></div></form>`);
+    const form = box.querySelector("form"), bad = box.querySelector("[role=alert]"), may = box.querySelector("[data-may]");
+    const role = () => { may.hidden = (me.orgs.find(o => o.id === form.org.value) || {}).role === "viewer"; };
+    form.org.addEventListener("change", role); role();
+    const answer = async (allow) => {
+      const buttons = form.querySelectorAll("button"); buttons.forEach(b => { b.disabled = true; }); bad.hidden = true;
+      try {
+        const r = await api().connector.answer({ request: Object.fromEntries(params), orgId: form.org.value, prepare: !may.hidden && form.prepare.checked, allow });
+        location.href = r.to;
+      } catch (err) {
+        buttons.forEach(b => { b.disabled = false; });
+        bad.textContent = unreachable(err) ? "Verda did not answer. Try again in a minute." : err.message; bad.hidden = false;
+      }
+    };
+    form.addEventListener("submit", (e) => { e.preventDefault(); answer(true); });
+    box.querySelector("[data-no]").addEventListener("click", () => answer(false));
   }
 
   /* ----------------------------- REMINDERS ------------------------------ */
@@ -6550,12 +6597,8 @@
           return;
         }
         card.querySelector("[data-out]").innerHTML = c.outputs.map(o => {
-          const v = evalFormula(o.expr, vars);
-          let badge = "";
-          if (o.compare && o.compare.limit !== undefined && v !== null) {
-            const over = o.compare.good === "lower" ? v > o.compare.limit : v < o.compare.limit;
-            badge = statusBadge(over ? esc(o.compare.bad || "Above the limit you entered") : esc(o.compare.ok || "Within the limit you entered"), over ? "critical" : "good");
-          }
+          const { value: v, verdict } = VerdaEHSQ.answer(o, vars);
+          const badge = verdict ? statusBadge(esc(verdict.text), verdict.good ? "good" : "critical") : "";
           return `<div class="calc-result">
             <span class="calc-figure">${fmtNum(v)}</span>
             <span class="calc-unit">${esc(o.unit)}</span>
@@ -7315,8 +7358,7 @@
     refresh();
   }
 
-  const HEALTH_CHECKS = ["Hearing test (noise)", "Lung function (dust, fumes, silica)", "Hand-arm vibration check", "Skin check (chemicals, cement, oils)", "Blood test for metals (lead, mercury)", "Eyesight (drivers, crane operators)",
-    "Fitness for work at height", "Fitness for confined spaces", "Food handler check", "Radiation worker medical", "Before starting work", "Return to work after illness or injury", "On leaving the job"];
+  const HEALTH_CHECKS = VerdaEHSQ.HEALTH_CHECKS;
   const latestChecks = () => VerdaDuties.latestChecks(state.healthChecks);
   // Workplace readings over a limit, and the check the exposed crew should be having.
   function checkGaps() {
@@ -8559,37 +8601,11 @@
     };
   }
 
-  const classOf = (inc) => VERDA_SEED.injuryClassifications.find(c => c.code === inc.classification);
-  const countsToward = (inc, rate) => {
-    const c = classOf(inc);
-    return !!c && c.counts.indexOf(rate) !== -1;
-  };
-
-  // rate = events per kpiExposureBase hours worked. Null when hours are unknown.
-  function frequencyRate(events, hours) {
-    if (!hours) return null;
-    return (events * VERDA_SEED.kpiExposureBase) / hours;
-  }
-
+  // The arithmetic is shared with the server, so Claude quotes the same figures.
   function computeKpis(filterFn) {
-    const incidents = state.incidents.filter(i => !filterFn || filterFn(i));
-    const ex = exposure(filterFn ? (w) => filterFn({ employerType: w.employerType, employer: w.employer, client: w.client }) : null);
-    const n = (rate) => incidents.filter(i => countsToward(i, rate)).length;
-    const fatalities = incidents.filter(i => i.classification === "FAT").length;
-    const daysLost = incidents.reduce((a, i) => a + (Number(i.daysLost) || 0), 0);
-    const recordable = n("trifr");
-    const nearMiss = n("nearmiss");
-    return {
-      hours: ex.hours, headcount: ex.headcount, female: ex.female,
-      fatalities, daysLost, recordable, nearMiss,
-      ltifr: frequencyRate(n("ltifr"), ex.hours),
-      trifr: frequencyRate(recordable, ex.hours),
-      aifr: frequencyRate(n("aifr"), ex.hours),
-      severity: frequencyRate(daysLost, ex.hours),
-      nearmissrate: frequencyRate(nearMiss, ex.hours),
-      nmratio: recordable ? nearMiss / recordable : null,
-      incidents: incidents.length
-    };
+    return VerdaEHSQ.safetyRates(state.incidents.filter(i => !filterFn || filterFn(i)),
+      state.workforce.filter(w => !filterFn || filterFn({ employerType: w.employerType, employer: w.employer, client: w.client })),
+      VERDA_SEED.injuryClassifications, VERDA_SEED.kpiExposureBase);
   }
 
   const fmtRate = (v) => v === null ? "—" : (v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString());

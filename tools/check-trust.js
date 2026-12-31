@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join
 const bad = [], must = (ok, msg) => { if (!ok) bad.push(msg); };
 
 /* 2. Adding a package or vendored file means reviewing it, then listing it. */
-const DEPS = ["@anthropic-ai/sdk", "@fastify/cookie", "fastify", "pg"];
+const DEPS = ["@anthropic-ai/sdk", "@fastify/cookie", "@modelcontextprotocol/server", "fastify", "pg"];
 must(JSON.stringify(Object.keys(JSON.parse(read("server/package.json")).dependencies).sort()) === JSON.stringify(DEPS), "server packages differ from the reviewed list");
 must(fs.readdirSync(path.join(ROOT, "app/vendor")).join() === "leaflet", "app/vendor holds something not reviewed");
 for (const m of read("app/index.html").matchAll(/<(?:script|link|img|iframe)[^>]+(?:src|href)="(https?:)?\/\/[^"]+/g)) bad.push("index.html loads from outside: " + m[0]);

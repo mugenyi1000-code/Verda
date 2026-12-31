@@ -1433,6 +1433,14 @@ body:not(.standalone):has(.consent) { padding-bottom: 150px; }
 #scr-known details { margin-top: 14px; } #scr-known summary { padding: 11px 0; cursor: pointer; font-weight: 600; }
 @media (max-width: 900px) { .screen-grid { grid-template-columns: minmax(0, 1fr); } #scr-chat .chat-log { max-height: none; } }
 
+/* Verda inside Claude */
+.link-list { list-style: none; margin: 0; padding: 0; } .link-list li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.link-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .link-list small { display: block; color: var(--muted); }
+.shared-card.narrow form ul { padding-left: 20px; margin: 0 0 12px; }
+[data-may][hidden] { display: none; }
+.found [data-refuse] { margin: 0 0 12px; }
+[data-claude] .card h3 { margin-top: 20px; } [data-claude] .link-list { margin: 0; }
+
 </style>
 
   <header class="topbar">
@@ -1644,6 +1652,15 @@ body:not(.standalone):has(.consent) { padding-bottom: 150px; }
       get: (orgId) => call("GET", `/api/orgs/${orgId}/reminders`),
       set: (orgId, d) => call("PATCH", `/api/orgs/${orgId}/reminders`, d),
       stop: (token) => call("POST", "/api/reminders/stop", { token })
+    },
+
+    // Verda inside Claude: who is connected, and what is waiting for a yes.
+    connector: {
+      get: (orgId) => call("GET", `/api/orgs/${orgId}/connector`),
+      end: (orgId, id) => call("DELETE", `/api/orgs/${orgId}/connector/${id}`),
+      save: (orgId, id, d) => call("POST", `/api/orgs/${orgId}/proposals/${id}/save`, d),
+      refuse: (orgId, id) => call("POST", `/api/orgs/${orgId}/proposals/${id}/refuse`),
+      answer: (d) => call("POST", "/api/connector/answer", d)
     },
 
     voice: {
@@ -17249,15 +17266,30 @@ const VerdaEHSQ = (() => {
     sqrt: Math.sqrt, pow: Math.pow, min: Math.min, max: Math.max, abs: Math.abs,
     cosd: (deg) => Math.cos(deg * Math.PI / 180), tand: (deg) => Math.tan(deg * Math.PI / 180)
   };
+  /* Read, not run: the hosted page's security policy forbids turning text into
+     code, and a formula never needs it. Unknown words give no answer. */
   function evalFormula(expr, vars) {
-    if (!/^[\d\s+\-*/().,a-zA-Z_]+$/.test(expr)) return null;
-    const names = [...Object.keys(vars), ...Object.keys(FNS)];
-    const values = [...Object.keys(vars).map(k => Number(vars[k])), ...Object.values(FNS)];
-    try {
-      // eslint-disable-next-line no-new-func
-      const out = Function(...names, `"use strict"; return (${expr});`)(...values);
-      return Number.isFinite(out) ? out : null;
-    } catch (e) { return null; }
+    const words = String(expr).match(/\d+\.?\d*(?:e[+-]?\d+)?|\.\d+|[A-Za-z_]\w*|[-+*/(),]|\S/g) || [];
+    let at = 0;
+    const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const need = (w) => { if (words[at++] !== w) throw new Error("formula"); };
+    const sum = () => { let v = product(); while (words[at] === "+" || words[at] === "-") v = words[at++] === "+" ? v + product() : v - product(); return v; };
+    const product = () => { let v = factor(); while (words[at] === "*" || words[at] === "/") v = words[at++] === "*" ? v * factor() : v / factor(); return v; };
+    const factor = () => {
+      const w = words[at++];
+      if (w === "-") return -factor();
+      if (w === "+") return factor();
+      if (w === "(") { const v = sum(); need(")"); return v; }
+      if (/^[\d.]/.test(w || "")) { const v = Number(w); if (Number.isNaN(v)) throw new Error("formula"); return v; }
+      if (own(vars, w)) return Number(vars[w]);
+      if (!own(FNS, w)) throw new Error("formula");
+      need("(");
+      const args = [sum()];
+      while (words[at] === ",") { at++; args.push(sum()); }
+      need(")");
+      return FNS[w](...args);
+    };
+    try { const v = sum(); return at === words.length && Number.isFinite(v) ? v : null; } catch (e) { return null; }
   }
 
   /* ------------------------------ CALCULATORS ----------------------------
@@ -17657,7 +17689,29 @@ const VerdaEHSQ = (() => {
     return Object.values(by).filter(g => g.length >= 3).map(g => ({ client: g[0].client, stage: g[0].stage, count: g.length }));
   }
 
-  return { evalFormula, calculators, permitClashes, GAS, gasProblems, suggestHazards, permitHazard, mediumHazard, pickTalk, trend, outside, CHEM_CLASSES, chemClashes, spc, repeats };
+  /* One figure of a calculator, and whether it is on the right side of its limit. */
+  function answer(output, vars) {
+    const value = evalFormula(output.expr, vars), c = output.compare;
+    if (!c || c.limit === undefined || value === null) return { value, verdict: null };
+    const good = c.good === "lower" ? value <= c.limit : value >= c.limit;
+    return { value, verdict: { good, text: good ? c.ok || "Within the limit you entered" : c.bad || "Above the limit you entered" } };
+  }
+  /* Events for every `base` hours worked. With no hours a rate is not known: a
+     zero would read as good news. */
+  function safetyRates(incidents, workforce, classes, base) {
+    const total = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0), hours = total(workforce, "hours");
+    const n = (rate) => incidents.filter(i => { const c = classes.find(x => x.code === i.classification); return !!c && c.counts.includes(rate); }).length;
+    const per = (events) => hours ? (events * base) / hours : null, daysLost = total(incidents, "daysLost"), recordable = n("trifr"), nearMiss = n("nearmiss");
+    return { hours, headcount: total(workforce, "headcount"), female: total(workforce, "female"),
+      fatalities: incidents.filter(i => i.classification === "FAT").length, daysLost, recordable, nearMiss,
+      ltifr: per(n("ltifr")), trifr: per(recordable), aifr: per(n("aifr")), severity: per(daysLost), nearmissrate: per(nearMiss),
+      nmratio: recordable ? nearMiss / recordable : null, incidents: incidents.length };
+  }
+
+  const HEALTH_CHECKS = ["Hearing test (noise)", "Lung function (dust, fumes, silica)", "Hand-arm vibration check", "Skin check (chemicals, cement, oils)", "Blood test for metals (lead, mercury)", "Eyesight (drivers, crane operators)",
+    "Fitness for work at height", "Fitness for confined spaces", "Food handler check", "Radiation worker medical", "Before starting work", "Return to work after illness or injury", "On leaving the job"];
+
+  return { evalFormula, answer, safetyRates, HEALTH_CHECKS, calculators, permitClashes, GAS, gasProblems, suggestHazards, permitHazard, mediumHazard, pickTalk, trend, outside, CHEM_CLASSES, chemClashes, spc, repeats };
 })();
 
 if (typeof VERDA_SEED !== "undefined") VERDA_SEED.calculators.push(...VerdaEHSQ.calculators);
@@ -17717,7 +17771,7 @@ const VerdaDuties = (() => {
       if (Number.isNaN(days)) return;    // "TBD", or never dated
       out.push({ kind, link, what, site: site || "", due, days, ...extra });
     };
-    each(data.actions, a => { if (a.status !== "Closed") add("Action", "actions", a.title, a.client, a.due, { ownerId: a.ownerId || "" }); });
+    each(data.actions, a => { if (a.status !== "Closed") add("Action", "actions", a.title, a.client, a.due, { ownerId: a.ownerId || "", mail: discreet(a) }); });
     each(data.clients, c => add("Permit", "clients", "Permit renewal", c.name, c.permitExpiry));
     each(data.equipment, e => {
       const r = need.regimes[e.regime];
@@ -17753,7 +17807,11 @@ const VerdaDuties = (() => {
   // One duty, the same tomorrow as today: how a plan knows it has been dealt with.
   const keyOf = (d) => [d.kind, d.what, d.site].join("|");
 
-  return { list, dueText, keyOf, readingSeries, latestChecks, isHazWaste, addDays, addMonths, daysBetween };
+  /* A task made from a health check names the person in its title. Outside
+     Verda (an email, an AI, Claude) it goes without. */
+  const discreet = (a) => (a.covers || []).some(k => String(k).startsWith("Health check|")) ? "A task about one person's health check" : a.title;
+
+  return { list, dueText, keyOf, discreet, readingSeries, latestChecks, isHazWaste, addDays, addMonths, daysBetween };
 })();
 if (typeof module !== "undefined") module.exports = VerdaDuties;
 
@@ -18455,7 +18513,7 @@ ${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
   }
 
   globalThis.VerdaTasks = { TASKS, REGISTERS, SITE_FIELDS, RESULTS, GRADES, SCHEMAS, build, buildText, snap, optionsFor,
-    COUNTRIES, SECTORS, FACTS, screenPayload, readValue, cleanRead, cleanAudit, cleanReport, cleanAsk, cleanPlan, cleanScreen, strayNumbers, isDuplicate };
+    COUNTRIES, SECTORS, FACTS, screenPayload, readValue, readFields, cleanRead, cleanAudit, cleanReport, cleanAsk, cleanPlan, cleanScreen, strayNumbers, isDuplicate };
 })();
 
 </script>
@@ -18878,8 +18936,8 @@ function VerdaAssistant(ctx) {
     add("readings", rd, r => `Monitoring ${r.date}: ${r.parameter} at ${r.point} was ${r.value} ${r.unit}; ${limitWords(r)}`);
     add("ncrs", ncr, r => `Quality problem ${r.date}: ${r.item}, ${r.severity}, found ${r.stage}, ${r.fate}, status ${r.status}${r.cause ? `, cause: ${r.cause}` : ", cause not recorded"}`);
     add("waste", waste, r => `Waste ${r.date}: ${r.kg} kg of ${r.stream} (${r.class}), ${r.route}, carrier ${r.carrier}, licence ${r.licence || "not recorded"}, disposal certificate ${r.certificate ? "held" : "not recorded"}`);
-    add("actions", open, r => `Open action: ${r.title}, due ${r.due}, owner ${r.owner || "not named"}, priority ${r.priority}`);
-    add("actions", acts.filter(a => a.status === "Closed" && within(a.due, from, to)), r => `Closed action: ${r.title}, was due ${r.due}`);
+    add("actions", open, r => `Open action: ${VerdaDuties.discreet(r)}, due ${r.due}, owner ${r.owner || "not named"}, priority ${r.priority}`);
+    add("actions", acts.filter(a => a.status === "Closed" && within(a.due, from, to)), r => `Closed action: ${VerdaDuties.discreet(r)}, was due ${r.due}`);
     add("equipment", mine("equipment"), r => { const g = S.inspectionRegimes[r.regime]; return `Equipment ${r.assetId}${g ? ` (${g.item}, ${g.inspection} every ${g.every} ${g.unit})` : ""}: last inspected ${r.last}, certificate ${r.cert || "not recorded"}`; });
     add("training", training, r => `Training: ${r.person}, ${r.course}, completed ${r.completed}, valid until ${r.expires || "not stated"}`);
     add("healthChecks", checks, r => `Health check ${r.date}: ${r.check}, outcome ${r.outcome}${r.next ? `, next due ${r.next}` : ""}`);
@@ -18915,7 +18973,7 @@ function VerdaAssistant(ctx) {
   const PAST = { incidents: ["date"], readings: ["date"], training: ["completed"], waste: ["date"], healthChecks: ["date"], chemicals: ["sds"], equipment: ["last"], ncrs: ["date"] };
   function problems(rec) {
     const v = rec.values, def = Tasks.REGISTERS[rec.list], out = [], say = (k, text) => out.push({ k, text });
-    def.fields.forEach(f => { if (f.req && (v[f.k] === "" || v[f.k] === null || v[f.k] === undefined)) say(f.k, `${f.label} is missing${rec.said && rec.said[f.k] ? `. The paper says "${rec.said[f.k]}"` : ""}`); });
+    def.fields.forEach(f => { if (f.req && (v[f.k] === "" || v[f.k] === null || v[f.k] === undefined)) say(f.k, `${f.label} is missing${rec.said && rec.said[f.k] ? `. ${rec.from === "claude" ? "Claude wrote" : "The paper says"} "${rec.said[f.k]}"` : ""}`); });
     (PAST[rec.list] || []).forEach(k => { if (v[k] && v[k] > today()) say(k, `${def.fields.find(f => f.k === k).label} is in the future`); });
     if (rec.list === "readings") {
       if (v.min === "" && v.max === "") say("max", "Enter the limit from your permit. Without one there is nothing to compare with");
@@ -18952,7 +19010,7 @@ function VerdaAssistant(ctx) {
     const dup = isFiled(rec, client);
     return { ...rec, id: uid("f"), dup, on: !dup && rec.confidence !== "low" && !problems(rec).length };
   };
-  const titleOf = (rec) => { const v = rec.values, f = Tasks.REGISTERS[rec.list].fields; return [v.date || v.completed || v.last || v.period || "", v.desc || v.item || v.person || v.name || v.assetId || v.hazard || v.title || v.what || v.stream || v[f[0].k] || ""].filter(Boolean).join(", "); };
+  const titleOf = (rec) => { const v = rec.values, f = Tasks.REGISTERS[rec.list].fields; return [v.date || v.completed || v.last || v.period || "", v.desc || v.item || v.person || v.name || v.assetId || v.hazard || v.title || v.what || v.stream || (v.hours ? `${fmtNum(v.hours)} hours` : "") || v[f[0].k] || ""].filter((x, i, l) => x && l.indexOf(x) === i).join(", "); };
 
   /* One found entry: tick it, open it, correct it. */
   function recordCard(rec, seen) {
@@ -18969,7 +19027,7 @@ function VerdaAssistant(ctx) {
           const input = opts ? `<select data-v="${f.k}"><option value="">Choose</option>${opts.map(o => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
             : f.type === "area" ? `<textarea data-v="${f.k}" rows="3">${esc(v)}</textarea>` : `<input data-v="${f.k}" type="${f.type}" ${f.type === "number" ? `step="any"` : ""} value="${esc(String(v))}" />`;
           return `<label class="${f.type === "area" ? "field-wide" : ""} ${wrong.some(w => w.k === f.k) ? "field-bad" : ""}">${esc(f.label)}${f.req ? "" : ` <span class="muted">(optional)</span>`}${input}</label>`;
-        }).join("")}</div></details></li>`;
+        }).join("")}</div>${rec.from === "claude" ? `<div class="modal-actions"><button class="btn btn-sm" data-refuse>Don't add<span class="sr-only">: ${esc(titleOf(rec))}</span></button></div>` : ""}</details></li>`;
   }
   /* Changing a field redraws only its own card, so the page never jumps. */
   function wireRecords(root, list, client, seen, changed) {
@@ -19490,7 +19548,7 @@ function VerdaAssistant(ctx) {
     const rows = due30().slice(0, 150).map((d, i) => ({ id: `D${i + 1}`, site: d.site, key: VerdaDuties.keyOf(d), text: `${d.kind}: ${cut(d.mail || d.what, 240)}${d.site ? `, at ${d.site}` : ""}, ${VerdaDuties.dueText(d.days)} (${d.due})` }));
     const sites = s.clients.map(c => c.name);
     const got = Tasks.cleanPlan(await ask("plan", { today: t, question, sites, team: team.map(({ id, name }) => ({ id, name })), duties: rows.map(({ id, text }) => ({ id, text })),
-      actions: open.slice(0, 100).map((a, i) => ({ id: `A${i + 1}`, text: `${cut(a.title, 240)}${a.client ? `, at ${a.client}` : ""}, owner ${cut(a.owner, 60) || "nobody"}, ${a.due ? VerdaDuties.dueText(daysUntil(a.due)) : "no date"}` })) }, null, signal),
+      actions: open.slice(0, 100).map((a, i) => ({ id: `A${i + 1}`, text: `${cut(VerdaDuties.discreet(a), 240)}${a.client ? `, at ${a.client}` : ""}, owner ${cut(a.owner, 60) || "nobody"}, ${a.due ? VerdaDuties.dueText(daysUntil(a.due)) : "no date"}` })) }, null, signal),
       { today: t, sites, team, duties: rows, open: open.map(a => ({ title: a.title, site: a.client || "" })) });
     keepPlan(got.summary || (got.tasks.length ? "" : "Nothing new to plan."), "ai", got.tasks.map(x => ({ ...x, remind: x.remind || (x.due ? remindFor(x.due) : ""),
       owner: x.owner ? team.find(m => m.id === x.owner).real : "", covers: x.covers.map(id => rows.find(r => r.id === id).key) })));
@@ -19578,11 +19636,96 @@ function VerdaAssistant(ctx) {
 
   /* -------------------------------- SECTION ------------------------------ */
   let tab = "job";
+  /* ------------------------------ INSIDE CLAUDE -------------------------
+     What Claude prepared waits here. The server holds the list, so everybody in
+     the team sees the same one and an entry can only be decided once. */
+  const waiting = new Map();   // corrections survive a change of tab
+  const when = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  async function claudeView(box, note) {
+    const intro = `<h2>Use Verda inside Claude</h2><p>Ask Claude about your sites in your own words. It looks up your records, works out figures with Verda's calculators, and prepares entries for you to approve here.</p>`;
+    const tries = `<h3>Things to ask</h3><ul><li>"What is overdue at my sites, and what should I do first?"</li><li>"Write the monthly report for North quarry from Verda's records."</li><li>"Here is our accident book. Prepare the entries in Verda."</li><li>"Is a 5 tonne sling enough for this lift?"</li></ul>`;
+    if (!ctx.syncable()) { box.innerHTML = `<div class="card">${intro}<p>This starts once Verda is on its server and you are signed in.</p>${tries}</div>`; return; }
+    const org = st().org.id;
+    if (!box.querySelector("[data-claude]")) box.innerHTML = `<p class="muted">One moment.</p>`;
+    let d;
+    try {
+      d = await ctx.api().connector.get(org);
+      // An entry for a site this device has not heard of yet.
+      if (d.waiting.some(p => p.siteId && !st().clients.some(c => c.serverId === p.siteId))) await ctx.syncBoth();
+    } catch (err) {
+      if (tab !== "claude" || !box.isConnected) return;
+      box.innerHTML = `<div class="card">${intro}<p class="calc-invalid" role="alert">${ctx.unreachable(err) ? "Verda did not answer. Check your signal and try again." : esc(err.message)}</p><button class="btn btn-primary">Try again</button></div>`;
+      box.querySelector("button").addEventListener("click", () => claudeView(box)); return;
+    }
+    if (tab !== "claude" || !box.isConnected || !ctx.syncable() || st().org.id !== org) return;
+    const look = d.role === "viewer", nameOf = (id) => (st().clients.find(c => c.serverId === id) || {}).name;
+    [...waiting.keys()].forEach(id => { if (!d.waiting.some(p => p.id === id)) waiting.delete(id); });
+    d.waiting.forEach(p => {
+      const client = nameOf(p.siteId); if (!client || !Tasks.REGISTERS[p.list]) return;
+      const had = waiting.get(p.id), r = had || { list: p.list, values: Object.fromEntries(Tasks.REGISTERS[p.list].fields.map(f => [f.k, p.fields[f.k] ?? ""])), said: p.said, why: [p.why, `Prepared by ${p.who} with Claude, ${when(p.at)}.`].filter(Boolean).join(" "), from: "claude", confidence: "high" };
+      if (had) { had.dup = isFiled(had, client); if (had.dup) had.on = false; }
+      else waiting.set(p.id, { ...prepare(r, client), id: p.id, client });
+    });
+    const recs = [...waiting.values()], sites = [...new Set(recs.map(r => r.client))], ready = () => recs.filter(r => r.on && !problems(r).length), rest = () => recs.filter(r => !r.on);
+    const safe = /^https:/.test(d.address);
+    box.innerHTML = `<div data-claude>
+      ${note ? `<div class="card" role="status"><p>${esc(note)}</p></div>` : ""}
+      ${recs.length ? `<div class="card"><h2>${plural(recs.length, "entry", "entries")} from Claude to check</h2><p>${look ? "You can look. A member of the team approves them." : "Open an entry to see or correct it. Only what you save enters your registers."}</p>
+        ${sites.map(s => `<h3>${esc(s)}</h3><ul class="found-list" data-site="${esc(s)}">${recs.filter(r => r.client === s).map(r => recordCard(r)).join("")}</ul>`).join("")}
+        ${look ? "" : `<div class="modal-actions"><button class="btn btn-primary" data-save></button><button class="btn" data-rest></button></div>`}<p class="calc-invalid" role="alert" data-bad hidden></p></div>` : ""}
+      <div class="card">${intro}
+        <label>Verda's address for Claude<input readonly value="${esc(d.address)}" data-address /></label><button class="btn btn-sm" data-copy>Copy the address</button>
+        ${safe ? "" : `<p class="calc-invalid">This address works only on this computer. Claude needs Verda on a public https address.</p>`}
+        <h3>How to add it</h3>
+        <ol><li>In Claude, open <strong>Customize</strong>, then <strong>Connectors</strong>.</li><li>Choose <strong>Add</strong>, then <strong>Add custom connector</strong>, and paste the address.</li><li>Press <strong>Connect</strong>. Verda opens and asks for your permission.</li></ol>
+        <p class="muted small">On a Team or Enterprise plan, an owner adds it first, in Organization settings under Connectors. Then each person connects.</p>
+        ${tries}</div>
+      <div class="card"><h2>Connected</h2>${d.connections.length ? `<ul class="link-list">${d.connections.map(c => `<li data-con="${esc(c.id)}"><span><strong>${esc(c.app)}</strong><small>${esc(c.who)}, since ${when(c.since)}. ${c.lastUsed ? `Last used ${when(c.lastUsed)}.` : "Not used yet."} ${c.prepares ? "Reads, and prepares entries." : "Reads only."}</small></span><button class="btn btn-sm" data-end>Disconnect<span class="sr-only"> ${esc(c.app)}, ${esc(c.who)}</span></button></li>`).join("")}</ul>` : `<p>Nobody has connected Claude yet.</p>`}</div></div>`;
+
+    box.querySelector("[data-copy]").addEventListener("click", (e) => ctx.copyText(e.currentTarget, d.address));
+    box.querySelectorAll("[data-end]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("Disconnect? Claude can then no longer look into Verda. You can connect again later.")) return;
+      b.disabled = true;
+      try { await ctx.api().connector.end(org, b.closest("[data-con]").dataset.con); claudeView(box, "Disconnected."); }
+      catch (err) { claudeView(box, err.status === 404 ? "" : "Verda did not answer, so Claude is still connected. Try again."); }
+    }));
+    if (!recs.length) return;
+    if (look) { box.querySelectorAll(".found input, .found select, .found textarea, [data-refuse]").forEach(i => { i.disabled = true; }); return; }
+    const save = box.querySelector("[data-save]"), drop = box.querySelector("[data-rest]"), bad = box.querySelector("[data-bad]");
+    const label = () => { const n = ready().length, m = rest().length; save.textContent = n ? `Save ${plural(n, "entry", "entries")}` : "Tick what you want to save"; save.disabled = !n; drop.hidden = !m; drop.textContent = `Don't add the ${m === recs.length ? "" : "other "}${m}`; };
+    /* One at a time: on a weak line, what went through is saved and the rest waits. */
+    const each = async (list, act, said) => {
+      let done = 0, gone = 0;
+      box.querySelectorAll("button, .found input, .found select, .found textarea").forEach(b => { b.disabled = true; });
+      for (const r of list) {
+        try { await act(r); waiting.delete(r.id); done++; }
+        catch (err) {
+          if (err.status === 409) { waiting.delete(r.id); gone++; continue; }
+          await claudeView(box, [done ? said(done) : "", ctx.unreachable(err) ? "Verda did not answer, so the rest is still waiting." : err.message].filter(Boolean).join(" ")); return;
+        }
+      }
+      claudeView(box, [done ? said(done) : "", gone ? `${plural(gone, "entry was", "entries were")} already dealt with by somebody else.` : ""].filter(Boolean).join(" "));
+    };
+    const refuse = (list) => each(list, (r) => ctx.api().connector.refuse(org, r.id), n => `${plural(n, "entry", "entries")} not added.`);
+    box.querySelectorAll("[data-site]").forEach(ul => {
+      wireRecords(ul, recs, ul.dataset.site, () => "", label);
+      ul.addEventListener("click", (e) => { const b = e.target.closest("[data-refuse]"); if (b) refuse([waiting.get(b.closest("[data-rec]").dataset.rec)]); });
+    });
+    save.addEventListener("click", () => each(ready(), async (r) => {
+      const row = toRow(r, r.client), made = await ctx.api().connector.save(org, r.id, { list: r.list, ...ctx.recordBody(r.list, row) });
+      // A sync running at the same moment may have brought it down already.
+      if (!st()[r.list].some(x => x.serverId === made.id)) { row.serverId = made.id; st()[r.list].push(row); }
+      ctx.save();
+    }, n => `${plural(n, "entry", "entries")} saved in your registers.`));
+    drop.addEventListener("click", () => { const l = rest(); if (confirm(`Leave out ${plural(l.length, "entry", "entries")}? They will be taken off this list.`)) refuse(l); });
+    label();
+  }
+
   function render(main) {
     const asked = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
-    if (["job", "plan", "ask", "history"].includes(asked)) tab = asked;
+    if (["job", "plan", "ask", "history", "claude"].includes(asked)) tab = asked;
     const el = h(`<section class="assistant" data-job><div class="page-header"><div class="page-header-text"><h1>${esc(T().assistant)}</h1><p class="muted">Photograph your papers. Verda files them, audits the site and writes the report. You check and sign.</p></div></div>
-      <div class="tabs">${[["job", "Do a job"], ["plan", "Plan"], ["ask", "Ask"], ["history", "History"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-join></div><div data-view><p class="muted">One moment.</p></div></section>`);
+      <div class="tabs">${[["job", "Do a job"], ["plan", "Plan"], ["ask", "Ask"], ["history", "History"], ["claude", "Claude"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-join></div><div data-view><p class="muted">One moment.</p></div></section>`);
     main.appendChild(el);
     let turn = 0;
     redraw = async (top) => {
@@ -19593,7 +19736,7 @@ function VerdaAssistant(ctx) {
       const view = el.querySelector("[data-view]"), join = el.querySelector("[data-join]");
       join.innerHTML = c.join ? `<div class="card"><h2>Create a free account to use the AI</h2><p>Using Verda is free. What you have entered here is kept.</p><div class="modal-actions"><button class="btn btn-primary" data-up>Sign up free</button><button class="btn" data-in>Log in</button></div></div>` : "";
       if (c.join) { join.querySelector("[data-up]").addEventListener("click", () => ctx.openAuthModal("signup")); join.querySelector("[data-in]").addEventListener("click", () => ctx.openAuthModal("login")); }
-      ({ job: () => jobView(view, c), plan: () => planView(view, c), ask: () => askView(view, c), history: () => historyView(view) })[tab]();
+      ({ job: () => jobView(view, c), plan: () => planView(view, c), ask: () => askView(view, c), history: () => historyView(view), claude: () => claudeView(view) })[tab]();
       if (top === true) { window.scrollTo(0, 0); const t = view.querySelector("h2"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
     };
     el.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; redraw(); }));
@@ -19606,6 +19749,9 @@ function VerdaAssistant(ctx) {
     const el = h(`<div class="card invite"><div class="invite-text"><h2>${open ? `Carry on with ${esc(open.title)}?` : "What do you need today?"}</h2><p>${open ? `You stopped at: ${esc((STEPS.find(s => s[0] === open.step) || STEPS[0])[1])}.` : "Show Verda your papers. It files them, audits the site and writes the report. Free to use: you pay only to download the report."}</p></div>
       <div class="modal-actions">${open ? `<button class="btn btn-primary" data-carry>Carry on</button><button class="btn" data-start>Start a new job</button>` : `<button class="btn btn-primary" data-start>Let Verda do it</button><button class="btn" data-ask>Ask a question</button>`}</div></div>`);
     const to = (t, id) => { tab = t; if (id !== undefined) { st().ui.job = id; save(); } location.hash = "#/assistant"; };
+    if (ctx.syncable()) ctx.api().connector.get(st().org.id).then(d => {
+      if (d.waiting.length && el.isConnected) el.querySelector(".invite-text").appendChild(h(`<p><a href="#/assistant?tab=claude">${plural(d.waiting.length, "entry", "entries")} from Claude ${d.waiting.length === 1 ? "waits" : "wait"} for your approval</a></p>`));
+    }).catch(() => { /* no signal: the list is under Claude */ });
     el.querySelector("[data-start]").addEventListener("click", () => to("job", ""));
     if (open) el.querySelector("[data-carry]").addEventListener("click", () => to("job", open.id)); else el.querySelector("[data-ask]").addEventListener("click", () => to("ask"));
     return el;
@@ -19634,7 +19780,7 @@ const VerdaLegal = (() => {
     { id: "render", name: "Render", need: "always", does: "Runs the Verda server, its database and its photo storage, in Frankfurt, Germany.",
       sees: "Everything kept in your account, and the internet address of each visit.", hosts: [] },
     { id: "anthropic", name: "Anthropic (Claude)", need: "use", does: "Reads papers, drafts text and answers questions when you ask the AI. United States.",
-      sees: "The papers, photos, notes and figures you give the AI for that job. Not your password or payment details.", hosts: [] },
+      sees: "The papers, photos, notes and figures you give the AI for that job. If you connect Verda to your own Claude account, also the records Claude looks up. Not your password or payment details.", hosts: [] },
     { id: "flutterwave", name: "Flutterwave", need: "use", does: "Takes card and mobile money payments on its own page.",
       sees: "Your name, email, the amount, and the payment details you type on its page. Verda never sees your card number.", hosts: [] },
     { id: "email", name: "Resend, Postmark or SendGrid", need: "use", does: "Delivers password links, payment notices, reminders and shared report links. EEIS uses one of the three.",
@@ -19695,6 +19841,7 @@ const VerdaLegal = (() => {
         ["Health and other sensitive records", `<p>Health checks, injuries and complaints are sensitive. A company may enter them only if the law allows it, and should enter as little as it needs. Verda does not use them for anything except showing them to that company.</p>`],
         ["Reporting a concern without a name", `<p>Community Voice does not ask who you are, and Verda does not save your internet address with your report. If you leave a phone number or email, the company you are reporting to will see it. The hosting company may keep ordinary visit logs, which can include internet addresses, so on a very sensitive matter use a phone or network that is not yours.</p>`],
         ["The AI", `<p>When you press an AI button, the papers, notes and figures for that job go to Anthropic, in the United States. Its published terms say it deletes them within 30 days, apart from exceptions such as legal duties, and does not train on them without permission. The AI only proposes. A person confirms before anything is saved, and Verda makes no automatic decision about anyone.</p>`],
+        ["Verda inside Claude", `<p>You can connect Verda to your own Claude account. Claude can then read your company's sites, records and reports when you ask it something. What it reads goes to Anthropic, in the United States, and is kept under the terms and settings of your Claude account, not under ours. Verda leaves out who a health check is about and its result, and concerns sent in by the community. Injury and other records can still hold names somebody typed in. We keep a log of each lookup. You, or an admin of your company, can disconnect at any time, and a new password disconnects too.</p>`],
         ["Who else receives data", `${services()}<p>If you send a link or message through WhatsApp or email from Verda, that service receives what you send. We also hand over data when a law or court requires it.</p>`],
         ["Data outside your country", `<p>Our server is in Germany, and some companies above work in the United States or elsewhere. Some countries, among them Rwanda, Tanzania and Zambia, have rules on keeping personal data abroad. If your company must keep it at home or needs a permit, settle that before entering personal records.</p>`],
         ["How long we keep it", list([
@@ -19988,6 +20135,12 @@ const VerdaLegal = (() => {
   }
 
   const onTheWay = new Set();   // rows being sent now: a second pass must not file them twice
+  const recordBody = (listName, item) => {
+    const def = RECORD_KINDS[listName];
+    return { kind: def.kind, siteId: siteIdFor(item.client) || null, occurredOn: def.on(item) || null, status: item.status || null,
+      severity: item.severity || item.priority || null, title: String(def.title(item) || "").slice(0, 200), payload: item };
+  };
+
   async function pushRecord(listName, item) {
     const def = RECORD_KINDS[listName];
     if (!syncable() || !def || item.serverId || onTheWay.has(item)) return false;
@@ -19997,15 +20150,7 @@ const VerdaLegal = (() => {
     if (local && !local.serverId) throw new Error(`"${item.client}" is not on the server yet`);
     onTheWay.add(item);
     let rec;
-    try { rec = await api().records.create(state.org.id, {
-      kind: def.kind,
-      siteId: siteIdFor(item.client) || null,
-      occurredOn: def.on(item) || null,
-      status: item.status || null,
-      severity: item.severity || item.priority || null,
-      title: String(def.title(item) || "").slice(0, 200),
-      payload: item
-    }); } finally { onTheWay.delete(item); }
+    try { rec = await api().records.create(state.org.id, recordBody(listName, item)); } finally { onTheWay.delete(item); }
     item.serverId = rec.id;
     delete item.pendingSync;
     save();
@@ -20750,7 +20895,8 @@ const VerdaLegal = (() => {
   const assistant = () => theAssistant || (theAssistant = VerdaAssistant({
     state: () => state, S: VERDA_SEED, T, esc, icon, h, uid, save, today, addDays, addMonths, daysUntil, statusBadge, plural, fmtNum,
     syncable, api, queueUpdate, queuePush, addRow, raiseAction, obligations, concernRows, HEALTH_CHECKS, currentClient, setCurrentClient,
-    clientOptions, compressImage, dataUrlToBlob, payForReport, owes, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove, team
+    clientOptions, compressImage, dataUrlToBlob, payForReport, owes, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove, team,
+    unreachable, recordBody, syncBoth, copyText: copyInto
   }));
 
   const SECTIONS = [
@@ -20902,9 +21048,9 @@ const VerdaLegal = (() => {
   function standaloneRoute() {
     const raw = location.hash.replace(/^#\//, "");
     const [path, qs] = raw.split("?");
-    if (path !== "shared" && path !== "reset" && path !== "voice" && path !== "stop-reminders") return null;
+    if (path !== "shared" && path !== "reset" && path !== "voice" && path !== "stop-reminders" && path !== "connect") return null;
     const params = new URLSearchParams(qs || "");
-    return { path, token: params.get({ shared: "t", voice: "s" }[path] || "token") || "" };
+    return { path, params, token: params.get({ shared: "t", voice: "s" }[path] || "token") || "" };
   }
 
   function route() {
@@ -20916,6 +21062,7 @@ const VerdaLegal = (() => {
       if (standalone.path === "shared") renderSharedReport(main, standalone.token);
       else if (standalone.path === "voice") renderVoicePublic(main, standalone.token);
       else if (standalone.path === "stop-reminders") renderStopReminders(main, standalone.token);
+      else if (standalone.path === "connect") renderConnect(main, standalone.params);
       else renderPasswordReset(main, standalone.token);
       return;
     }
@@ -20933,6 +21080,53 @@ const VerdaLegal = (() => {
     addPageHeaderIllustration(main, id);
     updateCreditsChip();
     updateFooter();
+  }
+
+  /* ------------------------ LETTING CLAUDE IN ----------------------------
+     Claude sent the person here. The server checks where the answer may go;
+     this page only asks. */
+  async function renderConnect(main, params) {
+    main.innerHTML = `<div class="shared-wrap"><div class="shared-card narrow" data-connect><h1>Connect Claude to Verda</h1><p class="muted">One moment.</p></div></div>`;
+    const box = main.querySelector("[data-connect]"), say = (html) => { box.innerHTML = `<h1>Connect Claude to Verda</h1>${html}`; };
+    if (!apiOn()) return say("<p>This page works on the Verda server, when you come from Claude.</p>");
+    let me;
+    try { me = await api().auth.me(); }
+    catch (err) {
+      if (!box.isConnected) return;
+      if (unreachable(err)) { say(`<p>Verda did not answer.</p><button class="btn btn-primary">Try again</button>`); box.querySelector("button").addEventListener("click", route); return; }
+      say(`<p>Log in to Verda first. Claude never sees your password.</p><div class="modal-actions"><button class="btn btn-primary" data-in>Log in</button><button class="btn" data-up>Sign up free</button></div>`);
+      box.querySelector("[data-in]").addEventListener("click", () => openAuthModal("login"));
+      box.querySelector("[data-up]").addEventListener("click", () => openAuthModal("signup"));
+      return;
+    }
+    if (!box.isConnected) return;
+    const onComputer = /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(params.get("redirect_uri") || "");
+    say(`<p>${onComputer ? "Claude Code, on this computer," : "Claude"} asks to use Verda as <strong>${esc(me.user.name)}</strong> (${esc(me.user.email)}).</p>
+      <form><label>Company<select name="org">${me.orgs.map(o => `<option value="${esc(o.id)}" ${state.org && state.org.id === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>
+        <h2>Claude will be able to</h2>
+        <ul><li>read this company's sites, records and reports, and what is due</li><li>use Verda's calculators, checklists and country rules</li></ul>
+        <label class="check" data-may><input type="checkbox" name="prepare" checked /><span>Prepare new entries. Each one waits in Verda until somebody approves it.</span></label>
+        <h2>Claude will never</h2>
+        <ul><li>change or delete a record</li><li>read the names or results in your health checks</li><li>see concerns sent in by the community</li></ul>
+        <p class="muted small">What Claude looks up goes to Anthropic, in the United States, under your own Claude account and its settings. You can disconnect at any time in the Verda Assistant, under Claude.</p>
+        <p><strong>Did you press Connect in Claude yourself, just now?</strong> If not, choose "Not now".</p>
+        <p class="calc-invalid" role="alert" hidden></p>
+        <div class="modal-actions"><button class="btn btn-primary" name="yes">Connect</button><button class="btn" type="button" data-no>Not now</button></div></form>`);
+    const form = box.querySelector("form"), bad = box.querySelector("[role=alert]"), may = box.querySelector("[data-may]");
+    const role = () => { may.hidden = (me.orgs.find(o => o.id === form.org.value) || {}).role === "viewer"; };
+    form.org.addEventListener("change", role); role();
+    const answer = async (allow) => {
+      const buttons = form.querySelectorAll("button"); buttons.forEach(b => { b.disabled = true; }); bad.hidden = true;
+      try {
+        const r = await api().connector.answer({ request: Object.fromEntries(params), orgId: form.org.value, prepare: !may.hidden && form.prepare.checked, allow });
+        location.href = r.to;
+      } catch (err) {
+        buttons.forEach(b => { b.disabled = false; });
+        bad.textContent = unreachable(err) ? "Verda did not answer. Try again in a minute." : err.message; bad.hidden = false;
+      }
+    };
+    form.addEventListener("submit", (e) => { e.preventDefault(); answer(true); });
+    box.querySelector("[data-no]").addEventListener("click", () => answer(false));
   }
 
   /* ----------------------------- REMINDERS ------------------------------ */
@@ -26359,12 +26553,8 @@ const VerdaLegal = (() => {
           return;
         }
         card.querySelector("[data-out]").innerHTML = c.outputs.map(o => {
-          const v = evalFormula(o.expr, vars);
-          let badge = "";
-          if (o.compare && o.compare.limit !== undefined && v !== null) {
-            const over = o.compare.good === "lower" ? v > o.compare.limit : v < o.compare.limit;
-            badge = statusBadge(over ? esc(o.compare.bad || "Above the limit you entered") : esc(o.compare.ok || "Within the limit you entered"), over ? "critical" : "good");
-          }
+          const { value: v, verdict } = VerdaEHSQ.answer(o, vars);
+          const badge = verdict ? statusBadge(esc(verdict.text), verdict.good ? "good" : "critical") : "";
           return `<div class="calc-result">
             <span class="calc-figure">${fmtNum(v)}</span>
             <span class="calc-unit">${esc(o.unit)}</span>
@@ -27124,8 +27314,7 @@ const VerdaLegal = (() => {
     refresh();
   }
 
-  const HEALTH_CHECKS = ["Hearing test (noise)", "Lung function (dust, fumes, silica)", "Hand-arm vibration check", "Skin check (chemicals, cement, oils)", "Blood test for metals (lead, mercury)", "Eyesight (drivers, crane operators)",
-    "Fitness for work at height", "Fitness for confined spaces", "Food handler check", "Radiation worker medical", "Before starting work", "Return to work after illness or injury", "On leaving the job"];
+  const HEALTH_CHECKS = VerdaEHSQ.HEALTH_CHECKS;
   const latestChecks = () => VerdaDuties.latestChecks(state.healthChecks);
   // Workplace readings over a limit, and the check the exposed crew should be having.
   function checkGaps() {
@@ -28368,37 +28557,11 @@ const VerdaLegal = (() => {
     };
   }
 
-  const classOf = (inc) => VERDA_SEED.injuryClassifications.find(c => c.code === inc.classification);
-  const countsToward = (inc, rate) => {
-    const c = classOf(inc);
-    return !!c && c.counts.indexOf(rate) !== -1;
-  };
-
-  // rate = events per kpiExposureBase hours worked. Null when hours are unknown.
-  function frequencyRate(events, hours) {
-    if (!hours) return null;
-    return (events * VERDA_SEED.kpiExposureBase) / hours;
-  }
-
+  // The arithmetic is shared with the server, so Claude quotes the same figures.
   function computeKpis(filterFn) {
-    const incidents = state.incidents.filter(i => !filterFn || filterFn(i));
-    const ex = exposure(filterFn ? (w) => filterFn({ employerType: w.employerType, employer: w.employer, client: w.client }) : null);
-    const n = (rate) => incidents.filter(i => countsToward(i, rate)).length;
-    const fatalities = incidents.filter(i => i.classification === "FAT").length;
-    const daysLost = incidents.reduce((a, i) => a + (Number(i.daysLost) || 0), 0);
-    const recordable = n("trifr");
-    const nearMiss = n("nearmiss");
-    return {
-      hours: ex.hours, headcount: ex.headcount, female: ex.female,
-      fatalities, daysLost, recordable, nearMiss,
-      ltifr: frequencyRate(n("ltifr"), ex.hours),
-      trifr: frequencyRate(recordable, ex.hours),
-      aifr: frequencyRate(n("aifr"), ex.hours),
-      severity: frequencyRate(daysLost, ex.hours),
-      nearmissrate: frequencyRate(nearMiss, ex.hours),
-      nmratio: recordable ? nearMiss / recordable : null,
-      incidents: incidents.length
-    };
+    return VerdaEHSQ.safetyRates(state.incidents.filter(i => !filterFn || filterFn(i)),
+      state.workforce.filter(w => !filterFn || filterFn({ employerType: w.employerType, employer: w.employer, client: w.client })),
+      VERDA_SEED.injuryClassifications, VERDA_SEED.kpiExposureBase);
   }
 
   const fmtRate = (v) => v === null ? "—" : (v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString());

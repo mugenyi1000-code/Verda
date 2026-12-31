@@ -41,6 +41,15 @@ fs.writeFileSync(path.join(LIB, "ehsq.cjs"), ehsqJs);
 const seed = require("vm").runInNewContext(`${dataJs}\n;VERDA_SEED`, { console });
 fs.writeFileSync(path.join(LIB, "regimes.json"),
   JSON.stringify(seed.inspectionRegimes.map(r => ({ inspection: r.inspection, every: r.every, unit: r.unit }))) + "\n");
+// What the Claude connector may look up: the same libraries the screens use.
+const { HEALTH_CHECKS, CHEM_CLASSES } = require("../app/ehsq.js");
+fs.writeFileSync(path.join(LIB, "library.json"), JSON.stringify({
+  reviewed: seed.contentReview.compiled, countries: seed.countries, calculators: seed.calculators, auditProtocols: seed.auditProtocols,
+  injuryClassifications: seed.injuryClassifications, exposureBase: seed.kpiExposureBase,
+  vocab: { parameters: seed.monitoringParameters.map(p => `${p.medium}: ${p.parameter} (${p.unit})`), courses: seed.trainingCatalogue.map(c => c.name),
+    streams: seed.wasteStreamLibrary.map(w => w.stream), checks: HEALTH_CHECKS, hazards: CHEM_CLASSES,
+    regimes: seed.inspectionRegimes.map(r => `${r.item}: ${r.inspection}`) }
+}) + "\n");
 const apiJs = read("api.js");
 const qrJs = read("qr.js");
 

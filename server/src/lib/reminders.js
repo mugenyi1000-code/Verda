@@ -118,7 +118,7 @@ async function write(job, now) {
   if (p.ownerId ? p.ownerId !== job.user_id : job.kind === "assigned") return { skip: "given to somebody else" };
   if (job.kind === "remind" && job.key !== `remind:${rec.id}:${job.user_id}:${p.remindOn}`) return { skip: "the day was changed" };
   const days = p.due ? Duties.daysBetween(local.date, p.due) : NaN;
-  const task = { title: p.title, site: p.client, due: p.due, when: Number.isNaN(days) ? "" : Duties.dueText(days), priority: p.priority };
+  const task = { title: Duties.discreet(p), site: p.client, due: p.due, when: Number.isNaN(days) ? "" : Duties.dueText(days), priority: p.priority };
   return { mail: (job.kind === "assigned" ? assignedMessage : remindMessage)({ who, task, links: links(job) }) };
 }
 

@@ -50,7 +50,7 @@ const VerdaDuties = (() => {
       if (Number.isNaN(days)) return;    // "TBD", or never dated
       out.push({ kind, link, what, site: site || "", due, days, ...extra });
     };
-    each(data.actions, a => { if (a.status !== "Closed") add("Action", "actions", a.title, a.client, a.due, { ownerId: a.ownerId || "" }); });
+    each(data.actions, a => { if (a.status !== "Closed") add("Action", "actions", a.title, a.client, a.due, { ownerId: a.ownerId || "", mail: discreet(a) }); });
     each(data.clients, c => add("Permit", "clients", "Permit renewal", c.name, c.permitExpiry));
     each(data.equipment, e => {
       const r = need.regimes[e.regime];
@@ -86,6 +86,10 @@ const VerdaDuties = (() => {
   // One duty, the same tomorrow as today: how a plan knows it has been dealt with.
   const keyOf = (d) => [d.kind, d.what, d.site].join("|");
 
-  return { list, dueText, keyOf, readingSeries, latestChecks, isHazWaste, addDays, addMonths, daysBetween };
+  /* A task made from a health check names the person in its title. Outside
+     Verda (an email, an AI, Claude) it goes without. */
+  const discreet = (a) => (a.covers || []).some(k => String(k).startsWith("Health check|")) ? "A task about one person's health check" : a.title;
+
+  return { list, dueText, keyOf, discreet, readingSeries, latestChecks, isHazWaste, addDays, addMonths, daysBetween };
 })();
 if (typeof module !== "undefined") module.exports = VerdaDuties;

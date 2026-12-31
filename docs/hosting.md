@@ -49,6 +49,20 @@ When a transfer arrives, open the service's **Shell** page and run:
 
     cd server && npm run settle -- <reference> --received "<bank reference>"
 
+## Verda inside Claude
+
+Nothing to switch on. Once Verda has a public https address, the connector lives at
+`APP_URL` followed by `/mcp`, for example `https://app.yourdomain.com/mcp`. The page
+**Verda Assistant > Claude** shows the address, how to add it, who is connected, and
+what waits for approval.
+
+- `APP_URL` must be exactly the address people use. Claude refuses to sign in if they
+  differ, and everybody has to connect again after it changes. So settle your own
+  domain before telling customers.
+- `SESSION_SECRET` must stay the same, for the same reason.
+- To be listed in Claude's own directory, apply to Anthropic later. It asks for public
+  help pages, a privacy policy and a test account. Until then people paste the address.
+
 Also needed before customers, and not something code can settle:
 
 - **The policies.** Privacy, terms, refunds and cookies are written and live in

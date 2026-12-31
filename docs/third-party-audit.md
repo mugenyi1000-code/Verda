@@ -28,6 +28,7 @@ closes that path (auto). Check for a new Leaflet release now and then.
 |---|---|---|
 | `fastify`, `@fastify/cookie` | Web server and session cookie | Stays on the server |
 | `pg` | Database | Stays on the server |
+| `@modelcontextprotocol/server` | Lets Claude talk to Verda (the connector) | Contacts nobody by itself. A person who connects sends what Claude looks up to Anthropic, under their own Claude account |
 | `@anthropic-ai/sdk` | AI jobs | Papers, photos, notes and figures of that job go to Anthropic |
 
 `npm audit` reported no known weaknesses, development packages included.

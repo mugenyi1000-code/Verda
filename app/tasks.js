@@ -452,5 +452,5 @@ ${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
   }
 
   globalThis.VerdaTasks = { TASKS, REGISTERS, SITE_FIELDS, RESULTS, GRADES, SCHEMAS, build, buildText, snap, optionsFor,
-    COUNTRIES, SECTORS, FACTS, screenPayload, readValue, cleanRead, cleanAudit, cleanReport, cleanAsk, cleanPlan, cleanScreen, strayNumbers, isDuplicate };
+    COUNTRIES, SECTORS, FACTS, screenPayload, readValue, readFields, cleanRead, cleanAudit, cleanReport, cleanAsk, cleanPlan, cleanScreen, strayNumbers, isDuplicate };
 })();

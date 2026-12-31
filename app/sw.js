@@ -3,7 +3,7 @@
    cache when the network is unavailable. Data itself lives in localStorage
    and is already offline-first (no network round-trip required to use it). */
 
-const CACHE_NAME = "verda-shell-v14";
+const CACHE_NAME = "verda-shell-v15";
 const SHELL_FILES = [
   "./index.html",
   "./styles.css",
@@ -60,7 +60,8 @@ self.addEventListener("fetch", (event) => {
   if (new URL(event.request.url).origin !== self.location.origin) return;
   // The API shares this address when the server hosts the app. Its answers are
   // one team's private records: never keep them, never replay old ones.
-  if (new URL(event.request.url).pathname.startsWith("/api/")) return;
+  // The address Claude's sign-in passes through is the server's too.
+  if (/^\/(api|oauth|mcp|\.well-known)(\/|$)/.test(new URL(event.request.url).pathname)) return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {
