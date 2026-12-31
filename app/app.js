@@ -869,12 +869,57 @@
     if (window.__verdaMapActive) VerdaMap.setBasemap(theme);
   }
 
+  /* Real photographs, from Wikimedia Commons. The licences require this list to
+     stay reachable: change a picture in img/ and its row here together. */
+  const PHOTO_CREDITS = [
+    ["quarry", "Quarry near Goma, DR Congo", "MONUSCO / Abel Kavanagh", "CC BY-SA 2.0", "https://creativecommons.org/licenses/by-sa/2.0", "Quarry_nearby_Goma_-_North_Kivu_(21052488542).jpg"],
+    ["inspector", "Port of Mombasa, Kenya", "Kenya Ministry of East African Affairs, Commerce and Tourism", "Public domain", "", "2015_07_31_Mombasa_Port_JPEG_RESIZED_0026.jpg"],
+    ["community", "Carrying spear grass to market, Pakwach, Uganda", "Jim Joel", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "3_women_walk_along_old_railway_tracks_carrying_spear_grass_to_the_market_in_Pakwach,_Northern_Uganda.jpg"],
+    ["water", "Hot springs at Semuliki, Uganda", "Mgslee", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "View_of_Rwenzori_Mountains_and_Ituri_Forest_from_Semuliki_National_Park_-_1_Feb_2020.jpg"],
+    ["factory", "Industrial plant, Muganza, Rwanda", "Xiaotong Gao", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0", "Muganza,_Rwanda_-_panoramio.jpg"],
+    ["governance", "Papers at Kikandwa Environment Association, Uganda", "Catherine Amia", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Journals_and_magazines_at_Kikandwa_Environment_Association,_Kikandwa,_Mityana_district.jpg"],
+    ["wildlife", "Shoebill, Uganda", "flowcomm", "CC BY 2.0", "https://creativecommons.org/licenses/by/2.0", "Shoebill_(Balaeniceps_rex),_Uganda_(52948709877).jpg"],
+    ["sector-foodbev", "Roasted coffee cooling, Uganda", "Jameswasswa", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Cooled_down_roasted_coffee_beans.jpg"],
+    ["sector-textiles", "Beating barkcloth, Uganda", "Landsberg-Becher", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Herstellung_eines_Rindentuchs._Weichklopfen_des_Rindentuchs_mit_dem_Holzschlägel.jpg"],
+    ["sector-timber", "Wood workshop, Rwanda", "Yemi Kacoutie", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Wood_workshop.jpg"],
+    ["sector-mining-lsm", "Haul truck at a copper mine, Ndola, Zambia", "UK Government", "CC BY 2.0", "https://creativecommons.org/licenses/by/2.0", "Foreign_Secretary_James_Cleverly_visits_Zambia_-_53091619105.jpg"],
+    ["sector-mining-asm", "Washing tungsten, Rwanda", "Fairphone", "CC BY-SA 2.0", "https://creativecommons.org/licenses/by-sa/2.0", "Washing_the_tungsten_(27072016994).jpg"],
+    ["sector-mineral-processing", "Drying tungsten ore over a furnace, Rwanda", "Fairphone", "CC BY-SA 2.0", "https://creativecommons.org/licenses/by-sa/2.0", "Heating_the_material_to_dry_(27649621736).jpg"],
+    ["sector-quarrying", "Stone quarry, Uganda", "AUTU DAVID", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Stone_Quaryying.jpg"],
+    ["sector-construction", "Building a tea factory, Kyamuhunga, Uganda", "BalukuBrian", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "A_crane_holding_a_steel_bar_at_a_tea_factory_construction_site_in_Kyamuhunga_Town_Council_in_Western_Uganda_01.jpg"],
+    ["sector-oilgas", "Fuel tankers, Mbeya, Tanzania", "That mbeya guy", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Petro_Tank_Mbeya_68817216515540_20200102_144346443.jpg"],
+    ["sector-energy", "Wind turbines, Ngong Hills, Kenya (double exposure by the photographer)", "Fredrickleica", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Winds_of_Change_by_Fredrick_Leica.jpg"],
+    ["sector-water", "Water queue, Rhino Camp, Uganda", "WANI ISAAC", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "A_water_supply_tap_in_Rhino_Camp_Ocea_C.jpg"],
+    ["sector-transport", "TAZARA railway, Zambia", "Richard Stupart", "CC BY 2.0", "https://creativecommons.org/licenses/by/2.0", "Tazara_crossing_bridge.jpg"],
+    ["sector-hospitality", "Lodge deck above the Maasai Mara, Kenya", "Stumorrisonza", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Angama_Mara_2018_086.jpg"],
+    ["sector-retail", "Lakeside fruit market, Uganda", "Sarakats", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Ebibala_mukatale.jpg"],
+    ["sector-telecom", "Longonot Earth Station, Kenya", "Arthur Buliva", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0", "Longonot_Earth_Station_2010.jpg"],
+    ["sector-finance", "Kigali, Rwanda", "Hanay", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0", "מראה_כללי_של_קיגאלי_בירת_רואנדה_04.jpg"],
+    ["sector-agriculture", "Tea pickers, Central Highlands, Kenya", "Rik Schuiling / TropCrop-TCS", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "2009.12-363-1071ap_tea,basket,harvesting(picking)_tea-zone_N_of_Embu(C_Highlands),KE_mon14dec2009-1100h.jpg"],
+    ["sector-healthcare", "Ambulance at Rwebisengo clinic, Uganda", "Dave Proffer", "CC BY 2.0", "https://creativecommons.org/licenses/by/2.0", "Out_Reach_To_Africa_clinic_in_Rwebisengo_-_Flickr_-_Dave_Proffer_(1).jpg"],
+    ["sector-education", "Busesa Community Library, Uganda", "Vanmulondo", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0", "Bookcase_3_at_Busesa_Community_Library,_Busesa,_Bugweri_District.jpg"],
+    ["sector-publicsector", "Technical institute, Fort Portal, Uganda", "Sandra Aceng", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0", "St._Joseph’s_Technical_Institute,_Fort_Portal.jpg"],
+  ];
+  function showPhotoCredits() {
+    const d = document.createElement("dialog");
+    d.className = "credits";
+    d.setAttribute("aria-labelledby", "credits-title");
+    d.innerHTML = `<h2 id="credits-title">Photo credits</h2>
+      <p class="muted small">Real photographs shared on Wikimedia Commons. Each was cropped, resized and shown under a colour shade; those versions keep the licence of the original. The photographers and the people and places shown do not endorse Verda.</p>
+      <ul>${PHOTO_CREDITS.map(([, shows, by, lic, url, file]) => `<li><a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}" target="_blank" rel="noopener">${esc(shows)}</a><br><span class="muted small">${esc(by)} · ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener license">${esc(lic)}</a>` : esc(lic)}</span></li>`).join("")}</ul>
+      <form method="dialog"><button class="btn btn-primary">Close</button></form>`;
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d);
+    d.showModal();
+  }
+
   /* Photographs move unless the person, or their device, prefers stillness. */
   function applyMotion() {
     const still = state.stillPhotos ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.documentElement.toggleAttribute("data-still", still);
     const b = document.getElementById("still-toggle");
     b.textContent = still ? "Let the pictures move" : "Stop the moving pictures";
+    document.getElementById("photo-credits").onclick = showPhotoCredits;
     b.onclick = () => { state.stillPhotos = !still; save(); applyMotion(); };
   }
 
