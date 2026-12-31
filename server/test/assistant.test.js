@@ -42,6 +42,16 @@ test("papers go to the AI ahead of the question, and the answer comes back free"
   assert.equal((await call("GET", `/api/orgs/${me.orgId}/sync`)).body.records.length, 0, "nothing is filed by the AI");
 });
 
+test("a plan is free, and saves nothing by itself", async (t) => {
+  const { call, me, sent, balance, url } = await setup(t, { summary: "", tasks: [] }), before = await balance();
+  const duty = { id: "D1", text: "Permit: Renewal, 3 days overdue" };
+  const r = await call("POST", url("plan"), { payload: { today: "2026-12-31", question: "", sites: ["A"], team: [{ id: "T1", name: "Ann" }], duties: [duty], actions: [] } });
+  assert.deepEqual([r.status, r.body.result, await balance()], [200, { summary: "", tasks: [] }, before]);
+  assert.match(JSON.stringify(sent[0].messages), /Renewal, 3 days overdue/);
+  assert.equal((await call("GET", `/api/orgs/${me.orgId}/sync`)).body.records.length, 0);
+  assert.equal((await call("POST", url("plan"), { payload: { duties: "x" } })).status, 400);
+});
+
 test("a failure costs nothing and says what happened", async (t) => {
   let mode;
   const { call, balance, url } = await setup(t, async () => {

@@ -77,14 +77,17 @@ export async function softDelete(table, orgId, id) {
 
 /* ---- sites ---- */
 
+// The app writes "TBD" where a date is not known yet.
+const day = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "") && !Number.isNaN(Date.parse(v)) ? v : null;
+
 export async function createSite(orgId, data) {
   assertOrg(orgId);
   return one(
     `insert into sites (id, org_id, name, industry, country, location, plan, next_visit, permit_expiry, status)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,coalesce($10,'Active')) returning *`,
     [newId("site"), orgId, data.name, data.industry || null, data.country,
-     data.location || null, data.plan || null, data.nextVisit || null,
-     data.permitExpiry || null, data.status || null]
+     data.location || null, data.plan || null, day(data.nextVisit),
+     day(data.permitExpiry), data.status || null]
   );
 }
 
@@ -97,7 +100,7 @@ export async function updateSite(orgId, id, data) {
        status = coalesce($9, status), updated_at = now()
      where org_id = $1 and id = $2 and deleted_at is null returning *`,
     [orgId, id, data.name ?? null, data.industry ?? null, data.location ?? null,
-     data.plan ?? null, data.nextVisit ?? null, data.permitExpiry ?? null, data.status ?? null]
+     data.plan ?? null, day(data.nextVisit), day(data.permitExpiry), data.status ?? null]
   );
 }
 
@@ -588,3 +591,89 @@ export async function assistantUse(orgId, userId) {
     `select count(*)::int as n from audit_log where action = 'assistant.start' and created_at > $1${where}`, [since, ...args])).n);
   return { mine: await count(" and (org_id = $2 or user_id = $3)", [orgId, userId]), all: await count("", []) };
 }
+
+/* ---- reminders ---- */
+
+const PREFS = { digest: "off", tasks: true };
+export async function reminderPrefs(orgId, userId) {
+  assertOrg(orgId);
+  const row = await one("select digest, tasks from reminder_prefs where org_id = $1 and user_id = $2", [orgId, userId]);
+  return row || { ...PREFS };
+}
+export async function setReminderPrefs(orgId, userId, change) {
+  assertOrg(orgId);
+  const next = { ...await reminderPrefs(orgId, userId), ...change };
+  return one(
+    `insert into reminder_prefs (org_id, user_id, digest, tasks) values ($1,$2,$3,$4)
+     on conflict (org_id, user_id) do update set digest = excluded.digest, tasks = excluded.tasks, updated_at = now()
+     returning digest, tasks`, [orgId, userId, next.digest, next.tasks]);
+}
+
+/* A current member of a live organisation, with where to write to. Anything
+   sent to a person asks this first: people leave. */
+export async function memberOf(orgId, userId) {
+  assertOrg(orgId);
+  return one(
+    `select u.id, u.name, u.email, o.name as org_name, o.country from memberships m
+       join users u on u.id = m.user_id join orgs o on o.id = m.org_id
+      where m.org_id = $1 and m.user_id = $2 and u.deleted_at is null and o.deleted_at is null`, [orgId, userId]);
+}
+
+/* The registers of one organisation, in the shape the browser keeps them, so
+   the shared rules in duties.cjs can read either. */
+const LIST_OF = { action: "actions", equipment: "equipment", training: "training", subcontractor: "subcontractors", permit: "permits",
+  healthcheck: "healthChecks", chemical: "chemicals", waste: "waste", reading: "readings", ncr: "ncrs" };
+export async function registersFor(orgId) {
+  assertOrg(orgId);
+  const [sites, records, concerns] = await Promise.all([
+    query("select id, name, permit_expiry from sites where org_id = $1 and deleted_at is null", [orgId]),
+    query("select id, site_id, kind, payload from records where org_id = $1 and deleted_at is null order by created_at", [orgId]),
+    query("select site_id, status, created_at from concerns where org_id = $1", [orgId])
+  ]);
+  const nameOf = Object.fromEntries(sites.map(s => [s.id, s.name]));
+  const out = { clients: sites.map(s => ({ name: s.name, permitExpiry: isoDay(s.permit_expiry) })) };
+  Object.values(LIST_OF).forEach(l => { out[l] = []; });
+  records.forEach(r => {
+    if (!LIST_OF[r.kind] || (r.site_id && !nameOf[r.site_id])) return;   // its site has been withdrawn
+    out[LIST_OF[r.kind]].push({ ...r.payload, client: nameOf[r.site_id] || (r.payload && r.payload.client) || "" });
+  });
+  out.concerns = concerns.filter(c => nameOf[c.site_id]).map(c => ({ site: nameOf[c.site_id], status: c.status, createdAt: new Date(c.created_at).toISOString() }));
+  return out;
+}
+// The driver gives text; the test database gives a Date.
+export const isoDay = (v) => v instanceof Date ? v.toISOString().slice(0, 10) : v || null;
+
+/* ---- the queue ----
+   One row per message owed. `key` says what it is, so asking twice for the same
+   thing leaves one row, however many servers are running. */
+export async function addJob({ key, kind, orgId, userId, recordId, runAt, status, note }) {
+  assertOrg(orgId);
+  const id = newId("job"), row = await one(
+    `insert into jobs (id, key, kind, org_id, user_id, record_id, run_at, status, note) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+     on conflict (key) do nothing returning id`,
+    [id, key, kind, orgId, userId, recordId || null, runAt || new Date(), status || "waiting", note || null]);
+  return !!row && row.id === id;
+}
+export async function taskMailToday(orgId, now) {
+  assertOrg(orgId);
+  return Number((await one(`select count(*)::int as n from jobs where org_id = $1 and kind <> 'digest' and created_at > $2`,
+    [orgId, new Date(now.getTime() - 24 * 3600_000)])).n);
+}
+/* Not for one organisation: the worker's own view of the queue. */
+export const digestSubscribers = () => query(
+  `select p.org_id, p.user_id, p.digest, o.country from reminder_prefs p
+     join memberships m on m.org_id = p.org_id and m.user_id = p.user_id
+     join orgs o on o.id = p.org_id join users u on u.id = p.user_id
+    where p.digest <> 'off' and o.deleted_at is null and u.deleted_at is null`);
+export const readyJobs = (now, limit = 50) => query(
+  `select id from jobs where status = 'waiting' and run_at <= $1 and (locked_until is null or locked_until < $1)
+    order by run_at limit ${Number(limit)}`, [now]);
+/* Two servers may see the same row; only one of them can change it. */
+export const claimJob = (id, now, until) => one(
+  `update jobs set locked_until = $3, attempts = attempts + 1
+    where id = $1 and status = 'waiting' and (locked_until is null or locked_until < $2) returning *`, [id, now, until]);
+export const finishJob = (id, status, note) => query(
+  `update jobs set status = $2, note = $3, locked_until = null, done_at = now() where id = $1`, [id, status, note || null]);
+export const retryJob = (id, runAt) => query(`update jobs set run_at = $2, locked_until = null where id = $1`, [id, runAt]);
+export const forgetOldJobs = (now) => query(
+  `delete from jobs where status <> 'waiting' and created_at < $1`, [new Date(now.getTime() - 365 * 24 * 3600_000)]);

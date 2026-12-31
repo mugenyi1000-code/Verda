@@ -5,6 +5,10 @@
 import pg from "pg";
 import { config } from "./config.js";
 
+/* A date column is a day on a calendar, not a moment: it stays "2027-03-01".
+   Left alone, the driver makes it midnight wherever the server happens to be. */
+pg.types.setTypeParser(1082, (v) => v);
+
 let pool = null;
 
 export function setPool(p) { pool = p; }           // tests inject pg-mem here

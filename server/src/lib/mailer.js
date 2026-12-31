@@ -67,7 +67,8 @@ export async function sendMail({ to, subject, text, html }, log) {
     const res = await fetch(provider.url(), {
       method: "POST",
       headers: provider.headers(config.mailApiKey),
-      body: JSON.stringify(provider.body(message))
+      body: JSON.stringify(provider.body(message)),
+      signal: AbortSignal.timeout(20_000)
     });
     if (!res.ok) {
       log?.error?.({ status: res.status, body: (await res.text()).slice(0, 300) }, "email provider rejected the message");
@@ -158,3 +159,41 @@ export function shareMessage({ to, label, siteName, period, url, expiresOn }) {
   ].join("\n");
   return { to, subject: `Compliance report — ${siteName}, ${period}`, text };
 }
+
+/* ---- reminders ----
+   Words other people typed go in as one short line each: a title cannot add a
+   line of its own, or a second subject. */
+const line = (v, max = 160) => { const t = String(v ?? "").replace(/[\s\p{Cc}]+/gu, " ").trim(); return t.length > max ? t.slice(0, max - 1) + "…" : t; };
+const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const foot = (who, links, why) => ["", "Open Verda:", links.open, "", "—",
+  `${why} at ${line(who.org_name, 80)}.`, "To stop all reminders:", links.stop];
+
+export function digestMessage({ who, duties, next, today, links, dueText, digest }) {
+  const mine = duties.filter(d => d.ownerId === who.id), rest = duties.filter(d => d.ownerId !== who.id);
+  const late = rest.filter(d => d.days < 0), soon = rest.filter(d => d.days >= 0);
+  const block = (title, list) => {
+    if (!list.length) return [];
+    // Health checks carry no name here, so several can read the same.
+    const rows = new Map();
+    list.forEach(d => { const t = `${line(d.mail || d.what)}${d.site ? ` (${line(d.site, 60)})` : ""}: ${dueText(d.days)}`; rows.set(t, (rows.get(t) || 0) + 1); });
+    const text = [...rows].map(([t, n]) => `- ${t}${n > 1 ? ` (${n} of these)` : ""}`);
+    return ["", `${title} (${list.length})`, ...text.slice(0, 15), ...(text.length > 15 ? [`- and ${text.length - 15} more in Verda`] : [])];
+  };
+  const nLate = duties.filter(d => d.days < 0).length, nSoon = duties.length - nLate;
+  const subject = !duties.length ? "Nothing is overdue or due this week"
+    : [nLate ? `${nLate} overdue` : "", nSoon ? `${nSoon} due in the next 7 days` : ""].filter(Boolean).join(", ");
+  return { to: who.email, subject: `${subject} — ${line(who.org_name, 60)}`, text: [
+    `Good morning ${line(who.name, 60)},`, "",
+    duties.length ? `On ${today}, ${count(nLate, "thing is", "things are")} overdue and ${count(nSoon, "is", "are")} due in the next 7 days.`
+      : `On ${today}, nothing is overdue and nothing is due in the next 7 days.${next ? ` The next date is ${next.due}: ${line(next.mail || next.what)}${next.site ? ` (${line(next.site, 60)})` : ""}.` : ""}`,
+    ...block("Yours", mine), ...block("Overdue", late), ...block("Due in the next 7 days", soon),
+    ...foot(who, links, `You asked for this ${digest === "weekly" ? "every week" : "every morning"}`)].join("\n") };
+}
+const taskLines = (t) => [`Task:     ${line(t.title, 300)}`, ...(t.site ? [`Site:     ${line(t.site)}`] : []),
+  ...(t.due ? [`Due:      ${line(t.due, 20)}${t.when ? `, ${t.when}` : ""}`] : []), ...(t.priority ? [`Priority: ${line(t.priority, 20)}`] : [])];
+export const assignedMessage = ({ who, task, links }) => ({ to: who.email, subject: `A task for you: ${line(task.title, 90)}`, text: [
+  `Hello ${line(who.name, 60)},`, "", "Somebody in your team has given you a task in Verda.", "", ...taskLines(task),
+  ...foot(who, links, "You get this because you are in the team")].join("\n") });
+export const remindMessage = ({ who, task, links }) => ({ to: who.email, subject: `Reminder: ${line(task.title, 90)}`, text: [
+  `Good morning ${line(who.name, 60)},`, "", "You are being reminded about this task.", "", ...taskLines(task), "",
+  "When it is done, mark it Closed in Verda.", ...foot(who, links, "You get this because you are in the team")].join("\n") });

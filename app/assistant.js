@@ -67,16 +67,20 @@ function VerdaAssistant(ctx) {
   };
   class Stopped extends Error {}
 
-  /* One question to the AI, whichever way it travels. */
-  async function ask(task, payload, files, signal) {
+  /* One question to the AI, whichever way it travels. Stop means now, even if
+     the service never answers: a late answer is dropped. */
+  function ask(task, payload, files, signal) {
+    const answer = send(task, payload, files, signal);
+    if (!signal) return answer;
+    return Promise.race([answer, new Promise((_, no) => { const stop = () => no(new Stopped()); if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true }); })]);
+  }
+  async function send(task, payload, files, signal) {
     const c = await connection(true);
     if (c.kind === "none") throw new Error(c.why);
     if (c.kind === "page") return askPage(c.sample, task, payload, files, signal);
     const body = { payload, files: await Promise.all((files || []).map(async f => ({ type: f.type, data: await base64(f.blob) }))) };
     if (signal && signal.aborted) throw new Stopped();
     const res = await ctx.api().ai.task(st().org.id, task, body);
-    // The server cannot be called back once it has started; the answer is simply dropped.
-    if (signal && signal.aborted) throw new Stopped();
     return res.result;
   }
   async function askPage(sample, task, payload, files, signal) {
@@ -529,7 +533,7 @@ function VerdaAssistant(ctx) {
   function applySite(j, keys) {
     const c = st().clients.find(x => x.name === j.client), ch = siteChanges(j).filter(x => keys.includes(x.k));
     ch.forEach(x => { if (x.k === "location") c.site = x.to; else if (x.k === "country") c.country = S.countries.find(y => y.name === x.to || y.name.toLowerCase() === x.to.toLowerCase()).id; else c[x.k] = x.to; });
-    if (ch.length && c.serverId && ctx.syncable()) ctx.api().sites.update(st().org.id, c.serverId, { industry: c.industry, country: c.country, location: c.site || null }).catch(() => { /* the next edit carries it */ });
+    if (ch.length && c.serverId && ctx.syncable()) ctx.api().sites.update(st().org.id, c.serverId, { industry: c.industry, location: c.site || null, permitExpiry: c.permitExpiry }).catch(() => { /* the next edit carries it */ });
     return ch.length;
   }
 
@@ -732,6 +736,116 @@ function VerdaAssistant(ctx) {
     const last = box.querySelector(".chat-log").lastElementChild; if (talk.length && last) last.scrollIntoView({ block: "nearest" });
   }
 
+  /* --------------------------------- PLAN --------------------------------
+     What is due becomes tasks with a person and a date. The AI proposes, or
+     without it Verda lists one task per duty; either way nothing is saved
+     until somebody approves it. The draft is kept, so it can wait. */
+  let planning = null, planProblem = "";
+  const plan = () => st().ui.plan || null;
+  const PLAN_VERB = { Permit: "Renew the permit", Inspection: "Arrange the inspection", Training: "Book refresher training", Insurance: "Get the new insurance certificate",
+    "Permit to work": "Close the permit to work", "Health check": "Book the health check", "Safety data sheet": "Get a new safety data sheet", Waste: "Get the disposal certificate",
+    Monitoring: "Find the cause and measure again", Quality: "Find the cause", Community: "Answer the community concern" };
+  function due30() {
+    const taken = new Set(st().actions.filter(a => a.status !== "Closed").flatMap(a => a.covers || []));
+    return ctx.obligations().filter(d => d.kind !== "Action" && d.days <= 30 && !taken.has(VerdaDuties.keyOf(d)));
+  }
+  // A few days' warning, but never a day that has already gone.
+  const remindFor = (due) => { const d = addDays(due, -3); return due <= today() ? "" : d > today() ? d : addDays(today(), 1) <= due ? addDays(today(), 1) : ""; };
+  const missing = (t) => [!t.title.trim() && "say what to do", !t.due ? "choose a date" : t.due < today() && "choose a date that has not passed", t.remind && t.due && t.remind > t.due && "remind before it is due"].filter(Boolean);
+  const keepPlan = (summary, by, tasks) => {
+    st().ui.plan = { at: new Date().toISOString(), by, summary, tasks: tasks.map(t => ({ ...t, id: uid("plan") })) };
+    save();
+  };
+  function planByHand() {
+    const list = due30().slice(0, 40);
+    keepPlan("", "verda", list.map(d => {
+      const due = d.days > 0 ? d.due : addDays(today(), 7);
+      return { title: `${PLAN_VERB[d.kind] || d.kind}: ${d.what}`.slice(0, 200), site: d.site, due, remind: remindFor(due), owner: "", priority: d.days < 0 ? "High" : "Medium",
+        why: `${d.kind}, ${VerdaDuties.dueText(d.days)}.`, covers: [VerdaDuties.keyOf(d)] };
+    }));
+  }
+  async function planByAi(question, signal) {
+    const s = st(), t = today(), team = (await ctx.team()).map((m, i) => ({ id: `T${i + 1}`, real: m.id, name: m.name }));
+    const cut = (v, n) => String(v || "").replace(/\s+/g, " ").slice(0, n);
+    const open = s.actions.filter(a => a.status !== "Closed").sort((a, b) => (a.due || "9") < (b.due || "9") ? -1 : 1);
+    // A health check is sent without the person's name: planning it does not need one.
+    const rows = due30().slice(0, 150).map((d, i) => ({ id: `D${i + 1}`, site: d.site, key: VerdaDuties.keyOf(d), text: `${d.kind}: ${cut(d.mail || d.what, 240)}${d.site ? `, at ${d.site}` : ""}, ${VerdaDuties.dueText(d.days)} (${d.due})` }));
+    const sites = s.clients.map(c => c.name);
+    const got = Tasks.cleanPlan(await ask("plan", { today: t, question, sites, team: team.map(({ id, name }) => ({ id, name })), duties: rows.map(({ id, text }) => ({ id, text })),
+      actions: open.slice(0, 100).map((a, i) => ({ id: `A${i + 1}`, text: `${cut(a.title, 240)}${a.client ? `, at ${a.client}` : ""}, owner ${cut(a.owner, 60) || "nobody"}, ${a.due ? VerdaDuties.dueText(daysUntil(a.due)) : "no date"}` })) }, null, signal),
+      { today: t, sites, team, duties: rows, open: open.map(a => ({ title: a.title, site: a.client || "" })) });
+    keepPlan(got.summary || (got.tasks.length ? "" : "Nothing new to plan."), "ai", got.tasks.map(x => ({ ...x, remind: x.remind || (x.due ? remindFor(x.due) : ""),
+      owner: x.owner ? team.find(m => m.id === x.owner).real : "", covers: x.covers.map(id => rows.find(r => r.id === id).key) })));
+  }
+  function approve(t, team) {
+    if (missing(t).length) return false;
+    const who = team.find(m => m.id === t.owner);
+    ctx.addRow("actions", { id: uid("act"), title: t.title.trim(), source: "Verda plan", client: t.site, owner: who ? who.name : t.ownerName || "", ownerId: who ? who.id : "",
+      due: t.due, remindOn: t.remind || "", priority: t.priority, status: "Open", created: today(), covers: t.covers });
+    plan().tasks = plan().tasks.filter(x => x !== t);
+    plan().done = (plan().done || 0) + 1;
+    save();
+    return true;
+  }
+  const planHead = (t) => `<b>${esc(t.title)}${t.site ? `<small>${esc(t.site)}</small>` : ""}</b>${statusBadge(t.priority, t.priority === "High" ? "critical" : t.priority === "Low" ? "good" : "warning")}`;
+  async function planView(box, c) {
+    const team = await ctx.team(), mail = ctx.syncable(), p = plan(), list = due30(), late = list.filter(d => d.days < 0).length;
+    if (tab !== "plan") return;
+    const sites = st().clients.map(x => x.name), pick = (list, on, none) => `<option value="">${none}</option>` + list.map(([v, l]) => `<option value="${esc(v)}" ${v === on ? "selected" : ""}>${esc(l)}</option>`).join("");
+    const ready = p ? p.tasks.filter(t => !missing(t).length) : [];
+    box.innerHTML = `<div class="card"><h2>Plan the work</h2>
+      <p>${list.length ? `${plural(list.length, "duty", "duties")} with no task yet: ${late} overdue, ${list.length - late} due in the next 30 days.` : "Everything due in the next 30 days already has a task."} Verda proposes the tasks. You approve each one.</p>
+      ${planning ? `<div class="say say-verda" role="status"><p>Planning <button class="btn btn-ghost btn-sm" data-stop>Stop</button></p></div>`
+        : c.kind === "none" ? `<p class="muted small">${esc(c.why)} Verda can still list one task for each duty.</p><button class="btn btn-primary" data-hand ${list.length ? "" : "disabled"}>List the tasks</button>`
+        : `<form data-plan><label>Anything to add? <span class="muted">You can leave this empty.</span><textarea name="q" rows="2" maxlength="2000" placeholder="For example: give the inspections to Sarah and finish them before the 15th"></textarea></label>
+            <button class="btn btn-primary">${p && p.tasks.length ? "Make a new plan" : "Make a plan"}</button></form>
+          <p class="muted small">Your duties, open actions, site names and team names go to the AI. ${c.kind === "page" ? "Uses your own Claude account." : "Planning is free."}</p>`}
+      ${planProblem ? `<div class="clash" role="alert"><h4>No plan was made</h4><p>${esc(planProblem)}</p></div>` : ""}</div>
+      ${p && !planning ? `<div class="card"><h2>${p.tasks.length ? `${plural(p.tasks.length, "task")} waiting for you` : p.done ? "All done" : "Nothing to approve"}</h2>
+        ${p.summary ? `<p class="lead-text">${esc(p.summary)}</p>` : ""}
+        ${p.done ? `<p>${statusBadge(`${plural(p.done, "task")} approved`, "good")} <a href="#/actions">See the action list</a></p>` : ""}
+        ${p.tasks.length ? `<ul class="found-list plan-list">${p.tasks.map(t => { const bad = missing(t); return `<li data-task="${esc(t.id)}">
+          <div class="plan-head">${planHead(t)}</div>
+          ${t.why ? `<p class="muted small">${esc(t.why)}</p>` : ""}
+          <div class="form-row">
+            <label>Finish by<input type="date" data-k="due" min="${today()}" value="${esc(t.due)}" /></label>
+            ${team.length ? `<label>Who<select data-k="owner">${pick(team.map(m => [m.id, m.name]), t.owner, "Nobody yet")}</select></label>` : `<label>Who<input data-k="ownerName" value="${esc(t.ownerName || "")}" placeholder="Name" /></label>`}
+            ${mail ? `<label>Remind on<input type="date" data-k="remind" min="${today()}" value="${esc(t.remind)}" /></label>` : ""}</div>
+          <details><summary>Change the wording, site or priority</summary><div class="form-row">
+            <label class="field-wide">Task<input data-k="title" maxlength="200" value="${esc(t.title)}" /></label>
+            <label>Site<select data-k="site">${pick(sites.map(x => [x, x]), t.site, "No site")}</select></label>
+            <label>Priority<select data-k="priority">${["Low", "Medium", "High"].map(x => `<option ${x === t.priority ? "selected" : ""}>${x}</option>`).join("")}</select></label></div></details>
+          <p class="calc-invalid" data-bad role="status" ${bad.length ? "" : "hidden"}>Before you approve: ${esc(bad.join(", "))}.</p>
+          <div class="modal-actions"><button class="btn btn-sm btn-primary" data-yes ${bad.length ? "disabled" : ""}>Approve<span class="sr-only">: ${esc(t.title)}</span></button><button class="btn btn-sm" data-no>Don't add<span class="sr-only">: ${esc(t.title)}</span></button></div></li>`; }).join("")}</ul>
+          <button class="btn btn-primary" data-all ${ready.length > 1 ? "" : "hidden"}>Approve all ${ready.length}</button>
+          <p class="muted small">${p.by === "ai" ? "Written by AI: check it. " : ""}${mail ? "If email is connected, whoever you choose is told when you approve, and reminded on the day you set." : "Reminders by email start once Verda is on its server and you are signed in."}</p>` : ""}</div>` : ""}`;
+    const go = async (fn) => {
+      if (plan() && plan().tasks.length && !confirm("The tasks you have not approved yet will be replaced. Carry on?")) return;
+      planning = new AbortController(); planProblem = ""; redraw();
+      try { await fn(planning.signal); } catch (e) { if (!(e instanceof Stopped)) planProblem = e.message; }
+      planning = null; redraw();
+    };
+    const form = box.querySelector("[data-plan]"), hand = box.querySelector("[data-hand]"), stop = box.querySelector("[data-stop]"), all = box.querySelector("[data-all]");
+    if (form) form.addEventListener("submit", (e) => { e.preventDefault(); if (!planning) go(sig => planByAi(form.elements.q.value.trim(), sig)); });
+    if (hand) hand.addEventListener("click", () => go(async () => planByHand()));
+    if (stop) stop.addEventListener("click", () => planning && planning.abort());
+    if (all) all.addEventListener("click", () => { plan().tasks.slice().forEach(t => approve(t, team)); redraw(); });
+    box.querySelectorAll("[data-task]").forEach(li => {
+      const t = plan().tasks.find(x => x.id === li.dataset.task);
+      li.querySelectorAll("[data-k]").forEach(i => i.addEventListener("change", () => {
+        t[i.dataset.k] = i.value; save();
+        // Changed in place: drawing the page again would take the cursor out of a half-typed date.
+        const bad = missing(t), note = li.querySelector("[data-bad]"), n = plan().tasks.filter(x => !missing(x).length).length;
+        li.querySelector(".plan-head").innerHTML = planHead(t);
+        note.hidden = !bad.length; note.textContent = `Before you approve: ${bad.join(", ")}.`;
+        li.querySelector("[data-yes]").disabled = !!bad.length;
+        all.hidden = n < 2; all.textContent = `Approve all ${n}`;
+      }));
+      li.querySelector("[data-yes]").addEventListener("click", () => { approve(t, team); redraw(); });
+      li.querySelector("[data-no]").addEventListener("click", () => { plan().tasks = plan().tasks.filter(x => x !== t); save(); redraw(); });
+    });
+  }
+
   /* ------------------------------- HISTORY ------------------------------- */
   function historyView(box) {
     const list = [...st().journeys].sort((a, b) => a.startedAt < b.startedAt ? 1 : -1);
@@ -748,9 +862,9 @@ function VerdaAssistant(ctx) {
   let tab = "job";
   function render(main) {
     const asked = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
-    if (["job", "ask", "history"].includes(asked)) tab = asked;
+    if (["job", "plan", "ask", "history"].includes(asked)) tab = asked;
     const el = h(`<section class="assistant" data-job><div class="page-header"><div class="page-header-text"><h1>${esc(T().assistant)}</h1><p class="muted">Photograph your papers. Verda files them, audits the site and writes the report. You check and sign.</p></div></div>
-      <div class="tabs">${[["job", "Do a job"], ["ask", "Ask"], ["history", "History"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-join></div><div data-view><p class="muted">One moment.</p></div></section>`);
+      <div class="tabs">${[["job", "Do a job"], ["plan", "Plan"], ["ask", "Ask"], ["history", "History"]].map(([id, l]) => `<button class="tab-btn" data-tab="${id}">${l}</button>`).join("")}</div><div data-join></div><div data-view><p class="muted">One moment.</p></div></section>`);
     main.appendChild(el);
     let turn = 0;
     redraw = async (top) => {
@@ -761,7 +875,7 @@ function VerdaAssistant(ctx) {
       const view = el.querySelector("[data-view]"), join = el.querySelector("[data-join]");
       join.innerHTML = c.join ? `<div class="card"><h2>Create a free account to use the AI</h2><p>Using Verda is free. What you have entered here is kept.</p><div class="modal-actions"><button class="btn btn-primary" data-up>Sign up free</button><button class="btn" data-in>Log in</button></div></div>` : "";
       if (c.join) { join.querySelector("[data-up]").addEventListener("click", () => ctx.openAuthModal("signup")); join.querySelector("[data-in]").addEventListener("click", () => ctx.openAuthModal("login")); }
-      ({ job: () => jobView(view, c), ask: () => askView(view, c), history: () => historyView(view) })[tab]();
+      ({ job: () => jobView(view, c), plan: () => planView(view, c), ask: () => askView(view, c), history: () => historyView(view) })[tab]();
       if (top === true) { window.scrollTo(0, 0); const t = view.querySelector("h2"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
     };
     el.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; redraw(); }));

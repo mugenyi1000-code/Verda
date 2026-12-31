@@ -170,7 +170,7 @@
     const site = await api().sites.create(state.org.id, {
       name: client.name, country: client.country, industry: client.industry,
       location: client.site || null,
-      meta: { plan: client.plan, nextVisit: client.nextVisit, permitExpiry: client.permitExpiry, status: client.status }
+      plan: client.plan, nextVisit: client.nextVisit, permitExpiry: client.permitExpiry, status: client.status
     }).finally(() => onTheWay.delete(client));
     client.serverId = site.id;
     delete client.pendingSync;
@@ -308,6 +308,16 @@
   }
 
   // The reverse of RECORD_KINDS: which local list a server record belongs in.
+  /* Who is in the team, so a task can be given to a person and not to a word.
+     Asked for once a visit; empty offline, and then a name is just typed. */
+  let teamOf = null;
+  async function team() {
+    if (!syncable()) return [];
+    if (teamOf && teamOf.org === state.org.id) return teamOf.list;
+    try { teamOf = { org: state.org.id, list: (await api().orgs.members(state.org.id)).members.map(m => ({ id: m.id, name: m.name })) }; return teamOf.list; }
+    catch (err) { return []; }
+  }
+
   const LIST_FOR_KIND = Object.fromEntries(
     Object.entries(RECORD_KINDS).map(([list, def]) => [def.kind, list]));
 
@@ -328,8 +338,8 @@
       (res.sites || []).forEach(s => {
         if (mergeDown("clients", s, (r) => ({
           name: r.name, country: r.country, industry: r.industry || "",
-          site: r.location || "", plan: r.plan || "", nextVisit: r.nextVisit || "",
-          permitExpiry: r.permitExpiry || "", status: r.status || "Active"
+          site: r.location || "", plan: r.plan || "", nextVisit: r.nextVisit || "TBD",
+          permitExpiry: r.permitExpiry || "TBD", status: r.status || "Active"
         }))) pulled++;
       });
 
@@ -931,7 +941,7 @@
   const assistant = () => theAssistant || (theAssistant = VerdaAssistant({
     state: () => state, S: VERDA_SEED, T, esc, icon, h, uid, save, today, addDays, addMonths, daysUntil, statusBadge, plural, fmtNum,
     syncable, api, queueUpdate, queuePush, addRow, raiseAction, obligations, concernRows, HEALTH_CHECKS, currentClient, setCurrentClient,
-    clientOptions, compressImage, dataUrlToBlob, payForReport, owes, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove
+    clientOptions, compressImage, dataUrlToBlob, payForReport, owes, buildReportHtml, downloadHtml, downloadAudit, openAuthModal, removeBtn, wireRemove, team
   }));
 
   const SECTIONS = [
@@ -1075,7 +1085,7 @@
     return SECTIONS.some(s => s.id === h) ? h : "dashboard";
   }
 
-  /* Three routes are not sections: they are standalone pages reached from a link
+  /* A few routes are not sections: they are standalone pages reached from a link
      in an email, by people who may have no account at all. They take over the
      whole window rather than appearing inside the app shell — a district
      officer opening a shared report should not be looking at somebody else's
@@ -1083,7 +1093,7 @@
   function standaloneRoute() {
     const raw = location.hash.replace(/^#\//, "");
     const [path, qs] = raw.split("?");
-    if (path !== "shared" && path !== "reset" && path !== "voice") return null;
+    if (path !== "shared" && path !== "reset" && path !== "voice" && path !== "stop-reminders") return null;
     const params = new URLSearchParams(qs || "");
     return { path, token: params.get({ shared: "t", voice: "s" }[path] || "token") || "" };
   }
@@ -1096,6 +1106,7 @@
       main.innerHTML = "";
       if (standalone.path === "shared") renderSharedReport(main, standalone.token);
       else if (standalone.path === "voice") renderVoicePublic(main, standalone.token);
+      else if (standalone.path === "stop-reminders") renderStopReminders(main, standalone.token);
       else renderPasswordReset(main, standalone.token);
       return;
     }
@@ -1113,6 +1124,39 @@
     addPageHeaderIllustration(main, id);
     updateCreditsChip();
     updateFooter();
+  }
+
+  /* ----------------------------- REMINDERS ------------------------------ */
+  function renderStopReminders(main, token) {
+    main.innerHTML = `<div class="shared-wrap"><div class="shared-card"><h1>Stop reminder emails?</h1>
+      <p>Verda will no longer email you about what is due or about tasks given to you. You can turn this on again under Actions.</p>
+      <button class="btn btn-primary">Stop the emails</button><p role="status"></p></div></div>`;
+    const b = main.querySelector("button"), say = main.querySelector("[role=status]");
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { await api().reminders.stop(token); b.remove(); say.textContent = "Done. You will get no more reminders."; }
+      catch (err) { b.disabled = false; say.textContent = unreachable(err) ? "Verda did not answer. Try again in a minute." : err.message; }
+    });
+  }
+  function reminderCard() {
+    const el = h(`<div class="card" id="reminders"><h3>Reminders by email</h3><div data-rem><p class="muted">${syncable() ? "One moment." : "Verda can email you what is overdue and what is due, and tell people about tasks you give them. This starts once Verda is on its server and you are signed in."}</p></div></div>`);
+    if (!syncable()) return el;
+    const box = el.querySelector("[data-rem]"), org = state.org.id;
+    const draw = (r, note) => {
+      box.innerHTML = r.mail ? `<div class="form-row"><label>Send me what is due<select data-digest>${[["off", "Never"], ["daily", "Every morning"], ["weekly", "Every Monday"]].map(([v, l]) => `<option value="${v}" ${r.digest === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label class="check"><input type="checkbox" data-tasks ${r.tasks ? "checked" : ""} /><span>Email me about tasks given to me</span></label></div>
+        <p class="muted small">Goes to ${esc(r.email)} at about 7:00 in the morning. Nothing is sent on a morning when nothing is due.</p><p class="small" role="status">${note ? esc(note) : ""}</p>`
+        : `<p class="muted">Email is not connected on this server yet, so no reminders are sent.</p>`;
+      const put = async (change) => {
+        try { draw(await api().reminders.set(org, change), "Saved."); }
+        catch (err) { draw(r, unreachable(err) ? "Not saved: there is no connection." : `Not saved: ${err.message}`); }
+      };
+      const d = box.querySelector("[data-digest]"), t = box.querySelector("[data-tasks]");
+      if (d) d.addEventListener("change", () => put({ digest: d.value }));
+      if (t) t.addEventListener("change", () => put({ tasks: t.checked }));
+    };
+    api().reminders.get(org).then(r => draw(r)).catch(() => { box.innerHTML = `<p class="muted">Your reminder settings show here when there is a connection.</p>`; });
+    return el;
   }
 
   /* ---------------------- THE REGULATOR'S VIEW ----------------------------
@@ -1451,46 +1495,9 @@
   /* ============================ SITE PULSE =============================
      Every dated obligation in every register, in one list. The figure on the
      ring is a count anyone can check — on time out of tracked — not a score. */
-  function obligations() {
-    const out = [];
-    const add = (kind, link, what, site, due) => {
-      const days = daysUntil(due);
-      if (days === null || Number.isNaN(days)) return;    // "TBD", or never dated
-      out.push({ kind, link, what, site: site || "", due, days });
-    };
-    state.actions.filter(a => a.status !== "Closed").forEach(a => add("Action", "actions", a.title, a.client, a.due));
-    state.clients.forEach(c => add("Permit", "clients", "Permit renewal", c.name, c.permitExpiry));
-    state.equipment.forEach(e => {
-      const r = VERDA_SEED.inspectionRegimes[e.regime];
-      if (r) add("Inspection", "inspections", `${e.assetId} — ${r.inspection}`, e.client, addInterval(e.last, r.every, r.unit));
-    });
-    /* A refresher replaces the old certificate, so only the latest per person
-       and course counts. */
-    const latest = new Map();
-    state.training.forEach(t => {
-      const k = `${t.person}|${t.course}|${t.client}`;
-      if (!latest.has(k) || latest.get(k).expires < t.expires) latest.set(k, t);
-    });
-    latest.forEach(t => add("Training", "training", `${t.person} — ${t.course}`, t.client, t.expires));
-    state.subcontractors.forEach(s => add("Insurance", "clients", `${s.name} — insurance`, s.client, s.insurance));
-    state.permits.filter(p => p.status === "Live").forEach(p =>
-      add("Permit to work", "safework", p.end < nowLocal() ? `${p.type}: expired and not closed` : `${p.type}: close out`, p.client, p.end.slice(0, 10)));
-    latestChecks().forEach(c => add("Health check", "health?tab=checks", `${c.person} — ${c.check}`, c.client, c.next));
-    state.chemicals.filter(c => c.sds).forEach(c => add("Safety data sheet", "health?tab=chemicals", `${c.name} — ask for a new sheet`, c.client, addMonths(c.sds, 60)));
-    state.waste.filter(w => isHazWaste(w) && !w.certificate).forEach(w =>
-      add("Waste", "health?tab=waste", `${w.stream} — disposal certificate missing`, w.client, addDays(w.date, 30)));
-    readingSeries().forEach(s => {
-      if (s.trend.state === "heading") add("Monitoring", "health", `${s.parameter} at ${s.point} is heading for its limit`, s.client, s.trend.date);
-      if (s.trend.state === "over") add("Monitoring", "health", `${s.parameter} at ${s.point} is outside its limit`, s.client, s.last.date);
-    });
-    state.ncrs.filter(n => n.status !== "Closed" && !n.cause).forEach(n =>
-      add("Quality", "quality", `${n.item} — find the cause`, n.client, addDays(n.date, 14)));
-    concernRows().filter(c => c.status !== "resolved").forEach(c =>
-      add("Community", "concerns", c.status === "new" ? "Concern waiting to be acknowledged" : "Concern waiting for an answer",
-        c.site, addDays(c.createdAt, c.status === "new" ? 7 : 30)));
-    return out.sort((a, b) => a.days - b.days);
-  }
-  const dueText = (d) => d < 0 ? `${-d} day${d === -1 ? "" : "s"} overdue` : d === 0 ? "due today" : `in ${d} day${d === 1 ? "" : "s"}`;
+  const obligations = () => VerdaDuties.list({ ...state, concerns: concernRows() }, { today: today(), now: nowLocal() },
+    { regimes: VERDA_SEED.inspectionRegimes, trend: VerdaEHSQ.trend });
+  const dueText = VerdaDuties.dueText;
 
   function morningBrief(list) {
     const late = list.filter(o => o.days < 0), soon = list.filter(o => o.days >= 0 && o.days <= 7);
@@ -1527,7 +1534,8 @@
       ${list.length ? `<div class="card"><h3>What needs attention first</h3><ul class="attention">${list.slice(0, 6).map(o => `
         <li><a href="#/${o.link}"><span class="tag">${esc(o.kind)}</span>
           <span class="attention-what">${esc(o.what)}${o.site ? `<small>${esc(o.site)}</small>` : ""}</span>
-          ${statusBadge(esc(dueText(o.days)), o.days < 0 ? "critical" : o.days <= 30 ? "warning" : "good")}</a></li>`).join("")}</ul></div>` : ""}`;
+          ${statusBadge(esc(dueText(o.days)), o.days < 0 ? "critical" : o.days <= 30 ? "warning" : "good")}</a></li>`).join("")}</ul>
+        <div class="modal-actions"><a class="btn btn-primary" href="#/assistant?tab=plan">Plan this work</a><a class="btn" href="#/actions">Email me reminders</a></div></div>` : ""}`;
   }
 
   function openBrief() {
@@ -7215,20 +7223,7 @@
     ]);
   }
 
-  // Results for the same thing at the same place, oldest first.
-  function readingSeries() {
-    const by = new Map();
-    state.readings.forEach(r => {
-      const k = [r.client, r.medium, r.parameter, r.unit, r.point.toLowerCase()].join("|");
-      if (!by.has(k)) by.set(k, []);
-      by.get(k).push(r);
-    });
-    return [...by.values()].map(rows => {
-      rows = rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i).map(x => x.r);
-      const last = rows[rows.length - 1], lim = { min: last.min, max: last.max };
-      return { client: last.client, medium: last.medium, parameter: last.parameter, unit: last.unit, point: last.point, rows, last, lim, trend: VerdaEHSQ.trend(rows, lim) };
-    });
-  }
+  const readingSeries = () => VerdaDuties.readingSeries(state.readings, VerdaEHSQ.trend);
   const TREND_COPY = {
     over: () => ["Outside the limit", "critical"], heading: (t) => [`Heading for the limit, about ${t.date}`, "serious"],
     near: () => ["Within 20% of the limit", "warning"], ok: () => ["Within the limit", "good"], none: () => ["No result", "neutral"]
@@ -7322,11 +7317,7 @@
 
   const HEALTH_CHECKS = ["Hearing test (noise)", "Lung function (dust, fumes, silica)", "Hand-arm vibration check", "Skin check (chemicals, cement, oils)", "Blood test for metals (lead, mercury)", "Eyesight (drivers, crane operators)",
     "Fitness for work at height", "Fitness for confined spaces", "Food handler check", "Radiation worker medical", "Before starting work", "Return to work after illness or injury", "On leaving the job"];
-  const latestChecks = () => {
-    const by = new Map();
-    state.healthChecks.forEach(c => { const k = `${c.client}|${c.person.toLowerCase()}|${c.check}`; if (!by.has(k) || by.get(k).date <= c.date) by.set(k, c); });
-    return [...by.values()].filter(c => c.next);
-  };
+  const latestChecks = () => VerdaDuties.latestChecks(state.healthChecks);
   // Workplace readings over a limit, and the check the exposed crew should be having.
   function checkGaps() {
     const need = (p) => /noise/i.test(p) ? HEALTH_CHECKS[0] : /silica|dust|diesel|fume/i.test(p) ? HEALTH_CHECKS[1] : /vibration/i.test(p) ? HEALTH_CHECKS[2] : null;
@@ -7408,7 +7399,7 @@
     refresh();
   }
 
-  const isHazWaste = (w) => ["Hazardous", "Special"].includes(w.class);
+  const isHazWaste = VerdaDuties.isHazWaste;
   const WASTE_ROUTES = ["Reused", "Recycled", "Composted", "Energy recovered", "Treated", "Landfilled", "Incinerated", "Tailings or waste rock facility"];
   function wastePanel(panel) {
     const S = VERDA_SEED, classOf = (name) => S.wasteStreamLibrary.find(w => w.stream === name);
@@ -8053,13 +8044,17 @@
       <section>
         <h1>Actions (CAPA)</h1>
         <p class="muted">One tracker for every corrective and preventive action — whatever raised it. Overdue items are flagged automatically.</p>
+        <div class="card invite"><div class="invite-text"><h2>Let Verda plan it</h2><p>Verda turns what is due into tasks with a person and a date. You approve each one.</p></div>
+          <div class="modal-actions"><a class="btn btn-primary" href="#/assistant?tab=plan">Make a plan</a></div></div>
+        <div data-reminders></div>
         <div class="card">
           <h3>Add an action</h3>
           <div class="form-row">
             <label>Action<input id="act-title" placeholder="e.g. Fit guard to conveyor drive" /></label>
             <label>Source<select id="act-source">${S.actionSources.map(s => `<option>${s}</option>`).join("")}</select></label>
-            <label>Owner<input id="act-owner" placeholder="Assigned to" /></label>
+            <label>Owner<input id="act-owner" list="act-team" placeholder="Assigned to" autocomplete="off" /><datalist id="act-team"></datalist></label>
             <label>Due<input id="act-due" type="date" value="${addMonths(today(), 1)}" /></label>
+            ${syncable() ? `<label>Remind on<input id="act-remind" type="date" min="${today()}" /></label>` : ""}
             <label>Priority<select id="act-priority">${S.actionPriorities.map(p => `<option ${p === "Medium" ? "selected" : ""}>${p}</option>`).join("")}</select></label>
           </div>
           <button class="btn btn-primary" id="act-add">${icon("actions")}<span>Add action</span></button>
@@ -8071,13 +8066,19 @@
         </div>
       </section>`));
 
+    main.querySelector("[data-reminders]").replaceWith(reminderCard());
+    let people = [];
+    team().then(list => { people = list; const dl = main.querySelector("#act-team"); if (dl) dl.innerHTML = list.map(m => `<option value="${esc(m.name)}"></option>`).join(""); });
+    // A name that belongs to exactly one person in the team is that person.
+    const ownerIdFor = (name) => { const same = people.filter(m => m.name.toLowerCase() === name.trim().toLowerCase()); return same.length === 1 ? same[0].id : ""; };
+
     const PRI_STATUS = { Low: "good", Medium: "warning", High: "critical" };
     function refresh() {
       main.querySelector("#act-rows").innerHTML = state.actions.slice().reverse().map(a => {
         const overdue = a.status !== "Closed" && daysUntil(a.due) < 0;
         return `<tr class="${overdue ? "row-overdue" : ""}" data-vdel-id="${esc(a.id)}">
           <td>${esc(a.title)}</td><td>${esc(a.source)}</td><td>${esc(a.owner) || "—"}</td>
-          <td>${esc(a.due) || "—"} ${overdue ? statusBadge("Overdue", "critical") : ""}</td>
+          <td>${esc(a.due) || "—"} ${overdue ? statusBadge("Overdue", "critical") : ""}${a.remindOn && a.status !== "Closed" && a.remindOn >= today() && syncable() ? `<br><small class="muted">Reminder ${esc(a.remindOn)}</small>` : ""}</td>
           <td>${statusBadge(a.priority, PRI_STATUS[a.priority])}</td>
           <td><select class="act-status" data-id="${a.id}">${S.actionStatuses.map(s => `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
           <td class="row-actions">${removeBtn(a.title)}</td>
@@ -8096,14 +8097,16 @@
     main.querySelector("#act-add").addEventListener("click", () => {
       const title = main.querySelector("#act-title").value.trim();
       if (!title) { alert("Describe the action."); return; }
+      const owner = main.querySelector("#act-owner").value, remind = main.querySelector("#act-remind");
       state.actions.push({
         id: uid("act"), title, source: main.querySelector("#act-source").value,
-        owner: main.querySelector("#act-owner").value, due: main.querySelector("#act-due").value,
+        owner, ownerId: ownerIdFor(owner), remindOn: remind ? remind.value : "", due: main.querySelector("#act-due").value,
         priority: main.querySelector("#act-priority").value, status: "Open", created: today()
       });
       queuePush("actions", state.actions[state.actions.length - 1]);
       save();
       main.querySelector("#act-title").value = ""; main.querySelector("#act-owner").value = "";
+      if (remind) remind.value = "";
       refresh();
     });
   }

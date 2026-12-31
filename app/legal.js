@@ -19,7 +19,7 @@ const VerdaLegal = (() => {
       sees: "The papers, photos, notes and figures you give the AI for that job. Not your password or payment details.", hosts: [] },
     { id: "flutterwave", name: "Flutterwave", need: "use", does: "Takes card and mobile money payments on its own page.",
       sees: "Your name, email, the amount, and the payment details you type on its page. Verda never sees your card number.", hosts: [] },
-    { id: "email", name: "Resend, Postmark or SendGrid", need: "use", does: "Delivers password links, payment notices and shared report links. EEIS uses one of the three.",
+    { id: "email", name: "Resend, Postmark or SendGrid", need: "use", does: "Delivers password links, payment notices, reminders and shared report links. EEIS uses one of the three.",
       sees: "The email address and the message.", hosts: [] },
     { id: "esri", name: "Esri (ArcGIS Online)", need: "choice", does: "Draws the background map.",
       sees: "Your internet address, browser type, and which part of the map you look at.", hosts: ["server.arcgisonline.com"] },
@@ -72,6 +72,7 @@ const VerdaLegal = (() => {
           ["What you bought, the amount and the payment reference", "To deliver it, and for our accounts", "Contract, and tax law"],
           ["Answers to the free project check, and an email address if you leave one", "To answer you", "Your request"],
           ["Your internet address and the time, when you write to the AI in the free project check. Not what you wrote", "To stop one person using up the free AI", "Our legitimate interest in keeping it free"],
+          ["Which reminder emails you chose, and which were sent", "To send them once, on the right day", "Your request, and our contract with your company"],
           ["Which version of the terms you accepted, and when", "Proof of the agreement", "Our legitimate interest"]])],
         ["Health and other sensitive records", `<p>Health checks, injuries and complaints are sensitive. A company may enter them only if the law allows it, and should enter as little as it needs. Verda does not use them for anything except showing them to that company.</p>`],
         ["Reporting a concern without a name", `<p>Community Voice does not ask who you are, and Verda does not save your internet address with your report. If you leave a phone number or email, the company you are reporting to will see it. The hosting company may keep ordinary visit logs, which can include internet addresses, so on a very sensitive matter use a phone or network that is not yours.</p>`],
@@ -81,6 +82,7 @@ const VerdaLegal = (() => {
         ["How long we keep it", list([
           "Account and records: while your company uses Verda.",
           "Something you delete disappears from Verda at once. A hidden copy stays in the database, so a mistake can be undone, until you ask us to erase it or the account is closed.",
+          "The list of reminders sent: one year.",
           "Payment records: as long as tax law requires.",
           "Backups: erased data leaves them as each backup expires."])],
         ["Your rights", `<p>You can ask us to show you your data, correct it, delete it, give you a copy, or stop using it. You can take back a yes at any time. Write to ${email()}. We may ask you to prove who you are. It is free, and we answer within 30 days, or sooner where the law says so.</p>

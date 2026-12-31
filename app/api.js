@@ -152,6 +152,13 @@
       spend: (orgId, key, action) => call("POST", `/api/orgs/${orgId}/credits/spend`, { key, action })
     },
 
+    // What this person is told by email, and the link in the email that stops it.
+    reminders: {
+      get: (orgId) => call("GET", `/api/orgs/${orgId}/reminders`),
+      set: (orgId, d) => call("PATCH", `/api/orgs/${orgId}/reminders`, d),
+      stop: (token) => call("POST", "/api/reminders/stop", { token })
+    },
+
     voice: {
       // Public: the poster's code, or the reporter's own code, is enough.
       site: (code) => call("GET", `/api/voice/${encodeURIComponent(code)}`),

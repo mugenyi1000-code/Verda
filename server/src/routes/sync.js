@@ -31,12 +31,12 @@ export default async function syncRoutes(app) {
       serverTime: new Date().toISOString(),
       sites: sites.map(s => ({
         id: s.id, name: s.name, industry: s.industry, country: s.country,
-        location: s.location, plan: s.plan, nextVisit: s.next_visit,
-        permitExpiry: s.permit_expiry, status: s.status,
+        location: s.location, plan: s.plan, nextVisit: repo.isoDay(s.next_visit),
+        permitExpiry: repo.isoDay(s.permit_expiry), status: s.status,
         updatedAt: s.updated_at, deletedAt: s.deleted_at
       })),
       records: records.map(r => ({
-        id: r.id, siteId: r.site_id, kind: r.kind, occurredOn: r.occurred_on,
+        id: r.id, siteId: r.site_id, kind: r.kind, occurredOn: repo.isoDay(r.occurred_on),
         status: r.status, severity: r.severity, title: r.title, payload: r.payload,
         createdAt: r.created_at, updatedAt: r.updated_at, deletedAt: r.deleted_at
       })),

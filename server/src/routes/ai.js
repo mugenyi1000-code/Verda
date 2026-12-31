@@ -45,8 +45,8 @@ export const setAiClient = (c) => { client = c; };
 
 /* ---- the assistant ---- */
 const Tasks = globalThis.VerdaTasks;
-export const TASKS = ["read", "audit", "report", "ask"];
-const EFFORT = { read: "medium", audit: "high", report: "medium", ask: "low", screen: "low" };
+export const TASKS = ["read", "audit", "report", "ask", "plan"];
+const EFFORT = { read: "medium", audit: "high", report: "medium", ask: "low", plan: "medium", screen: "low" };
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_FILES = 20;
 const MAX_FILE_CHARS = 28_000_000;     // base64, about 20 MB of file

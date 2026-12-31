@@ -3,10 +3,15 @@
    lib/repo.js. No SQL against a tenant table is written here. */
 import { requireOrg, requireRole } from "../lib/auth.js";
 import * as repo from "../lib/repo.js";
+import { forAction } from "../lib/reminders.js";
 
 const KINDS = ["incident", "action", "risk", "training", "inspection", "workforce", "subcontractor", "equipment",
   "permit", "jsa", "talk", "reading", "healthcheck", "chemical", "waste", "ncr", "measurement",
   "journey", "audit"];
+
+/* A reminder that cannot be queued must not make a saved action look unsaved. */
+const remindAbout = (req, rec) => forAction(req.orgId, req.user.id, rec)
+  .catch(err => req.log.error({ err: err.message }, "a reminder could not be queued"));
 
 export default async function dataRoutes(app) {
   /* ---- sites ---- */
@@ -50,6 +55,7 @@ export default async function dataRoutes(app) {
     const rec = await repo.createRecord(req.orgId, req.user.id, req.body);
     await repo.audit({ orgId: req.orgId, userId: req.user.id, action: `record.create`,
       entity: "record", entityId: rec.id, detail: { kind }, ip: req.ip });
+    await remindAbout(req, rec);
     return reply.code(201).send(rec);
   });
 
@@ -64,6 +70,7 @@ export default async function dataRoutes(app) {
     if (!rec) return reply.code(404).send({ error: "not found" });
     await repo.audit({ orgId: req.orgId, userId: req.user.id, action: "record.update",
       entity: "record", entityId: rec.id, detail: { kind: rec.kind, status: rec.status }, ip: req.ip });
+    await remindAbout(req, rec);
     return rec;
   });
 

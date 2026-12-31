@@ -28,18 +28,26 @@ const legalJs = read("legal.js");
 const dataJs = read("data.js");
 const aiJs = read("ai.js");
 const ehsqJs = read("ehsq.js");
+const dutiesJs = read("duties.js");
 const visualsJs = read("visuals.js");
 const tasksJs = read("tasks.js");
 const assistantJs = read("assistant.js");
 // The server asks the AI with the same instructions the browser does.
-fs.writeFileSync(path.join(__dirname, "../server/src/lib/tasks.js"), tasksJs);
+const LIB = path.join(__dirname, "../server/src/lib");
+fs.writeFileSync(path.join(LIB, "tasks.js"), tasksJs);
+// And it works out what is due with the same rules, for the reminder emails.
+fs.writeFileSync(path.join(LIB, "duties.cjs"), dutiesJs);
+fs.writeFileSync(path.join(LIB, "ehsq.cjs"), ehsqJs);
+const seed = require("vm").runInNewContext(`${dataJs}\n;VERDA_SEED`, { console });
+fs.writeFileSync(path.join(LIB, "regimes.json"),
+  JSON.stringify(seed.inspectionRegimes.map(r => ({ inspection: r.inspection, every: r.every, unit: r.unit }))) + "\n");
 const apiJs = read("api.js");
 const qrJs = read("qr.js");
 
 // Inlining a file inside <script> means any literal closing tag in it — even in
 // a comment — ends the script early and breaks the whole bundle, with a syntax
 // error that points nowhere near the cause. Catch it at build time instead.
-for (const [name, src] of [["app.js", appJs], ["legal.js", legalJs], ["data.js", dataJs], ["ai.js", aiJs], ["ehsq.js", ehsqJs], ["visuals.js", visualsJs], ["tasks.js", tasksJs], ["assistant.js", assistantJs], ["api.js", apiJs], ["qr.js", qrJs]]) {
+for (const [name, src] of [["app.js", appJs], ["legal.js", legalJs], ["data.js", dataJs], ["ai.js", aiJs], ["ehsq.js", ehsqJs], ["duties.js", dutiesJs], ["visuals.js", visualsJs], ["tasks.js", tasksJs], ["assistant.js", assistantJs], ["api.js", apiJs], ["qr.js", qrJs]]) {
   if (/<\/script/i.test(src)) {
     console.error(`build: ${name} contains a literal </script, which would end the inlined tag early`);
     process.exit(1);
@@ -171,6 +179,9 @@ ${dataJs}
 </script>
 <script>
 ${ehsqJs}
+</script>
+<script>
+${dutiesJs}
 </script>
 <script>
 ${visualsJs}

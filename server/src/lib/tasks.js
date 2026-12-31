@@ -137,6 +137,8 @@
     }),
     report: obj({ summary: str, sections: arr(obj({ id: str, text: str, evidence: arr(str) })), gaps: arr(str) }),
     ask: obj({ answer: str, evidence: arr(str), proposals: arr(proposal) }),
+    plan: obj({ summary: str, tasks: arr(obj({ title: str, site: str, due: str, remind: str, owner: str,
+      priority: { type: "string", enum: ["Low", "Medium", "High"] }, why: str, covers: arr(str) })) }),
     screen: obj({
       reply: str, name: str,
       country: { type: "string", enum: ["none", ...Object.keys(COUNTRIES)] },
@@ -151,6 +153,7 @@
     audit: `{"summary":"...","results":[{"item":"0-0","result":"Conforms","grade":"None","evidence":["F3"],"note":"..."}]}`,
     report: `{"summary":"...","sections":[{"id":"safety","text":"...","evidence":["F3"]}],"gaps":["..."]}`,
     ask: `{"answer":"...","evidence":["F3"],"proposals":[{"list":"actions","why":"...","fields":[{"name":"title","value":"..."}]}]}`,
+    plan: `{"summary":"...","tasks":[{"title":"Book the crane examination","site":"North quarry","due":"2027-01-08","remind":"2027-01-05","owner":"T1","priority":"High","why":"...","covers":["D1"]}]}`,
     screen: `{"reply":"...","name":"","country":"none","sector":"quarry","size":{"value":"3","quote":"3 hectares"},"facts":[{"id":"explosives","answer":"yes","quote":"we will blast"}]}`
   };
 
@@ -213,6 +216,21 @@ Task: answer the user's question about their site, like an experienced colleague
 - If there is danger to life now, say first: stop the work, move people away, call for help.
 Registers and fields for proposals:
 ${fieldList()}`,
+    plan: `${COMMON}
+
+Task: turn what is due into a short list of tasks somebody can do. You propose. A person changes, approves or refuses each one before it is saved.
+- Do what the request asks. With no request, cover the overdue duties first, then what is due soonest.
+- One task may cover several duties when the same person would do them together at the same site. At most 12 tasks: the important ones, not all of them.
+- title: start with a verb and say what to do, in under 15 words. "Book the crane examination with the independent examiner", not "Crane".
+- covers: the ids (D1, D2) of the duties this task deals with. Leave it empty only for something the request asks for that is not in the list.
+- Never propose something an open action already covers. If an open action is late, say so in the summary instead.
+- site: exactly one of the site names given, or empty.
+- due: when the task must be finished, as YYYY-MM-DD, never before today. Leave time for the work: a permit renewal starts well before the permit ends. For something already overdue, choose a day soon.
+- remind: the day to remind the person, from today up to the due date.
+- owner: the id (T1, T2) of a team member only if the request names them, or if an open action shows they do this kind of work. Otherwise empty: the person will choose.
+- priority: "High" when somebody could be hurt, or the site could be stopped or fined.
+- why: one sentence saying what happens if it is not done, using only the material.
+- summary: at most 60 words, for the person deciding. Worst first. If the request cannot be met from the material, say so.`,
     screen: `${COMMON}
 
 Task: help somebody find out which environmental study their planned project needs. They describe it in their own words. You pick out the facts. Verda then works out the result from fixed rules: you never decide it.
@@ -230,7 +248,7 @@ ${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
 - If the message has nothing to do with a project, its site or environmental approval, say in one sentence that this page only checks projects.`
   };
 
-  const block = (title, text) => `<${title}>\n${String(text).replace(/<\/?(records|documents|checklist|question|figures|findings|libraries|sections|conversation|job|known|result|message)>/gi, "")}\n</${title}>`;
+  const block = (title, text) => `<${title}>\n${String(text).replace(/<\/?(records|documents|checklist|question|figures|findings|libraries|sections|conversation|job|known|result|message|duties|actions|team|sites|request)>/gi, "")}\n</${title}>`;
   const facts = (list) => (list || []).map(x => `${x.id} | ${x.text}`).join("\n") || "(no records)";
   const job = (p) => block("job", [["Site", p.site], ["Country", p.country], ["Industry", p.industry], ["Period", p.period], ["Today", p.today]]
     .filter(x => x[1]).map(x => `${x[0]}: ${x[1]}`).join("\n"));
@@ -245,6 +263,8 @@ ${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
       block("sections", (p.sections || []).map(s => `${s.id} | ${s.label}${s.hint ? `: ${s.hint}` : ""}`).join("\n")), `Write the report${p.language ? ` in ${p.language}` : ""}.`].join("\n\n"),
     ask: (p) => [job(p), libs(p.vocab), block("records", facts([...(p.figures || []), ...(p.facts || [])])),
       (p.history || []).length ? block("conversation", p.history.map(t => `${t.who}: ${t.text}`).join("\n")) : "", block("question", p.question)].filter(Boolean).join("\n\n"),
+    plan: (p) => [job(p), block("sites", (p.sites || []).join("\n") || "(none)"), block("team", (p.team || []).map(t => `${t.id} | ${t.name}`).join("\n") || "(names not known)"),
+      block("duties", facts(p.duties)), block("actions", facts(p.actions)), block("request", p.question || "Plan what is overdue and what is due next.")].join("\n\n"),
     screen: (raw) => {
       const p = screenPayload(raw), said = Object.entries(p.facts);
       return [block("known", [`Country: ${COUNTRIES[p.country] || "not known"}`, `Project type: ${p.sector || "not known"}`, `Size: ${p.size || "not known"}`,
@@ -269,7 +289,7 @@ ${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
 
   const TASKS = Object.keys(SCHEMAS);
   /* { system, user, schema } for a service that enforces the shape. */
-  const LISTS = ["facts", "figures", "items", "files", "history", "sections", "findings"];
+  const LISTS = ["facts", "figures", "items", "files", "history", "sections", "findings", "sites", "team", "duties", "actions"];
   const build = (task, payload) => {
     // The project check cleans its own payload: see screenPayload.
     if (task !== "screen") LISTS.forEach(k => { if (payload && payload[k] !== undefined && !Array.isArray(payload[k])) throw new TypeError(`${k} must be a list`); });
@@ -385,6 +405,28 @@ ${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
     };
   }
 
+  /* Proposed tasks. A site, person or duty that does not exist is dropped, a
+     date outside the plan is left for the person to fill in, and what is
+     already in hand is not proposed twice.
+     ctx: { today, sites, team: [{id, name}], duties: [{id, site}], open: [{title, site}] } */
+  function cleanPlan(answer, ctx) {
+    const a = answer || {}, seen = new Set(ctx.open.map(x => `${plain(x.title)}|${x.site}`)), duty = Object.fromEntries(ctx.duties.map(d => [d.id, d]));
+    const between = (v, from, to) => { const d = realDate(v); return d && d >= from && (!to || d <= to) ? d : ""; };
+    const tasks = [];
+    list(a.tasks).forEach(t => {
+      const title = text(t && t.title, 200);
+      if (!title || tasks.length >= 20) return;
+      const covers = [...new Set(list(t.covers).filter(id => typeof id === "string" && Object.prototype.hasOwnProperty.call(duty, id)))];
+      const at = [...new Set(covers.map(id => duty[id].site))], site = ctx.sites.includes(t.site) ? t.site : at.length === 1 ? at[0] : "";
+      if (seen.has(`${plain(title)}|${site}`)) return;
+      seen.add(`${plain(title)}|${site}`);
+      const due = between(t.due, ctx.today), who = ctx.team.find(m => m.id === t.owner);
+      tasks.push({ title, site, due, remind: due ? between(t.remind, ctx.today, due) : "", owner: who ? who.id : "",
+        priority: ["Low", "Medium", "High"].includes(t.priority) ? t.priority : "Medium", why: text(t.why, 300), covers });
+    });
+    return { summary: text(a.summary, 700), tasks };
+  }
+
   /* What one message told us. A fact counts as heard only if the words it
      rests on really are in the message; otherwise the person is asked to check. */
   function cleanScreen(answer, ctx) {
@@ -410,5 +452,5 @@ ${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
   }
 
   globalThis.VerdaTasks = { TASKS, REGISTERS, SITE_FIELDS, RESULTS, GRADES, SCHEMAS, build, buildText, snap, optionsFor,
-    COUNTRIES, SECTORS, FACTS, screenPayload, readValue, cleanRead, cleanAudit, cleanReport, cleanAsk, cleanScreen, strayNumbers, isDuplicate };
+    COUNTRIES, SECTORS, FACTS, screenPayload, readValue, cleanRead, cleanAudit, cleanReport, cleanAsk, cleanPlan, cleanScreen, strayNumbers, isDuplicate };
 })();

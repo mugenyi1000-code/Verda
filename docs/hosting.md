@@ -23,7 +23,8 @@ You need a Render account with a payment card, and a Claude API key.
    up. The first account is yours.
 5. **Try real papers** in the Verda Assistant before anyone relies on it.
 
-In this stage no email is sent, so a forgotten password cannot be reset. Do not
+In this stage no email is sent, so a forgotten password cannot be reset and
+reminders do not go out. Do not
 take customers yet.
 
 ## Stage 2: open to customers
@@ -37,6 +38,12 @@ Set these on Render under the service's **Environment** page.
 | Bank or mobile money | `MANUAL_PAYMENT_INSTRUCTIONS` (the text a buyer sees, `\n` for a new line) and `BILLING_EMAIL` |
 | Prices in local money | `VERDA_PRICES`, format in `server/.env.example` |
 | Free credits for a new customer | Leave `SIGNUP_CREDITS` at 100. A report costs 55, so below 55 the first report is no longer free |
+
+Connecting email also starts the reminders. They run inside the same service, once a
+minute, at no extra hosting cost; the email company may charge for messages. Mornings
+are 7:00 in the organisation's country (for DR Congo, eastern time). Each person
+chooses their own summary under **Actions**, and every message has a link that stops
+them. To see what was sent, look at the `jobs` table.
 
 When a transfer arrives, open the service's **Shell** page and run:
 
