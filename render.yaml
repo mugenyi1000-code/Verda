@@ -1,0 +1,52 @@
+# Hosts Verda on Render: one web service (the app and its API at one address)
+# and one PostgreSQL database. Steps in plain words: docs/hosting.md
+#
+# No plan is named, so Render uses its smallest paid size for each. Check the
+# price it shows before you approve.
+services:
+  - type: web
+    name: verda
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci --omit=dev --prefix server
+    startCommand: node server/src/index.js
+    healthCheckPath: /api/health
+    maxShutdownDelaySeconds: 300
+    # Nothing goes live until you press Deploy.
+    autoDeployTrigger: "off"
+    disk:
+      name: evidence
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: verda-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: STORAGE_DRIVER
+        value: local
+      - key: STORAGE_DIR
+        value: /var/data/evidence
+      # Asked for once, on Render's own page. Never write it here.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # "off" is for trying it out. Before customers: resend, with MAIL_API_KEY
+      # and MAIL_FROM added on Render's Environment page.
+      - key: MAIL_DRIVER
+        value: "off"
+
+databases:
+  - name: verda-db
+    region: frankfurt
+    postgresMajorVersion: "16"
+    diskSizeGB: 5
+    # Reachable by the web service only, never from the internet.
+    ipAllowList: []

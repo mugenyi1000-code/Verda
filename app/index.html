@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-theme="forest">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verda — EHS Compliance Platform</title>
+  <meta name="description" content="Verda by EEIS — environmental, health & safety compliance monitoring, reporting, audits and resources in one platform." />
+  <meta name="theme-color" content="#1f7a4d" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <!-- Inline so the tab icon works from a file:// open and from the single-file
+       build, where there is no second request to make. -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231f7a4d'/%3E%3Ctext x='50' y='68' font-size='55' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3EV%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231f7a4d'/%3E%3Ctext x='50' y='68' font-size='55' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3EV%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">V</span> Verda <span class="muted small">by EEIS</span></div>
+    <div class="topbar-right">
+      <span id="topbar-credits"></span>
+      <select id="country-select" title="Jurisdiction — which country's requirements apply">
+        <option value="ug">🇺🇬 Uganda</option>
+        <option value="ke">🇰🇪 Kenya</option>
+        <option value="tz">🇹🇿 Tanzania</option>
+        <option value="cd">🇨🇩 DR Congo</option>
+        <option value="zm">🇿🇲 Zambia</option>
+        <option value="rw">🇷🇼 Rwanda</option>
+      </select>
+      <select id="lang-select" title="Language">
+        <option value="en">English</option>
+        <option value="sw">Kiswahili</option>
+        <option value="fr">Français</option>
+        <option value="pt">Português</option>
+        <option value="zh">中文</option>
+      </select>
+      <select id="theme-select" title="Colour theme">
+        <option value="forest">Forest</option>
+        <option value="ocean">Ocean</option>
+        <option value="amber">Amber</option>
+        <option value="slate">Slate</option>
+      </select>
+      <div id="topbar-auth"></div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav id="sidebar"></nav>
+    <main id="main"></main>
+  </div>
+
+  <div id="nav-scrim"></div>
+  <nav id="tabbar" aria-label="Main"></nav>
+
+  <footer class="app-footer">
+    <p>Verda — a compliance monitoring platform by EEIS. <span id="footer-where">Your data is saved in this browser.</span></p>
+    <nav aria-label="Policies"><a href="#/privacy">Privacy</a> <a href="#/terms">Terms</a> <a href="#/refunds">Refunds</a> <a href="#/cookies">Cookies</a>
+      <button class="footer-link" id="cookie-choice" type="button">Cookie choices</button> <button class="footer-link" id="photo-credits" type="button">Photo credits</button>
+      <button class="footer-link" id="still-toggle" type="button"></button></nav>
+  </footer>
+
+  <script src="./vendor/leaflet/leaflet.js"></script>
+  <!-- config.js sets window.VERDA_API to a server URL to use a backend; with it unset
+       the app runs entirely in this browser, as it always has. -->
+  <script src="./config.js"></script>
+  <script src="./qr.js"></script>
+  <script src="./api.js"></script>
+  <script src="./data.js"></script>
+  <script src="./ehsq.js"></script>
+  <script src="./duties.js"></script>
+  <script src="./visuals.js"></script>
+  <script src="./tasks.js"></script>
+  <script src="./ai.js"></script>
+  <script src="./map.js"></script>
+  <script src="./assistant.js"></script>
+  <script src="./legal.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
