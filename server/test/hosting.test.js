@@ -8,7 +8,7 @@ import { setPool } from "../src/db.js";
 import { makeLimiter } from "../src/lib/limits.js";
 import { hashPassword, verifyPassword } from "../src/lib/password.js";
 
-const person = (n) => ({ email: `p${n}@example.com`, password: "correct horse battery", name: "P", orgName: "O", country: "ug" });
+const person = (n) => ({ email: `p${n}@example.com`, password: "correct horse battery", name: "P", orgName: "O", country: "ug", terms: "2026-12-31" });
 
 test("the app is served beside the API and told where the API is", async () => {
   const { app } = await freshApp();
@@ -21,6 +21,11 @@ test("the app is served beside the API and told where the API is", async () => {
     assert.equal((await app.inject({ url: "/" + src })).statusCode, 200, src);
   }
   assert.match((await app.inject({ url: "/config.js" })).body, /VERDA_API = location\.origin/);
+  // Who runs it, for the policies. Nothing secret may ever travel this way.
+  const shown = JSON.parse((await app.inject({ url: "/config.js" })).body.match(/VERDA_LEGAL = (.*);/)[1]);
+  assert.deepEqual(Object.keys(shown).sort(), ["address", "company", "email", "law", "registration"]);
+  assert.equal((await app.inject({ url: "/fonts/plex-sans-400.woff2" })).headers["content-type"], "font/woff2");
+  assert.doesNotMatch(home.headers["content-security-policy"], /google|cloudflare/);
 
   const zipped = await app.inject({ url: "/app.js", headers: { "accept-encoding": "gzip" } });
   assert.equal(zipped.headers["content-encoding"], "gzip");

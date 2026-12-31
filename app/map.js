@@ -33,14 +33,21 @@ const VerdaMap = (() => {
     }).addTo(map);
   }
 
+  // Leaflet puts popup text into the page as code, so names go in as text nodes.
+  function label(s) {
+    const box = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = s.name;
+    box.append(name, ...[s.industry, s.site].filter(Boolean).flatMap(t => [document.createElement("br"), String(t)]));
+    return box;
+  }
+
   function setMarkers(sites) {
     if (!map || !markersLayer) return;
     markersLayer.clearLayers();
     sites.forEach(s => {
       if (typeof s.lat !== "number" || typeof s.lng !== "number") return;
-      L.marker([s.lat, s.lng]).addTo(markersLayer).bindPopup(
-        `<strong>${s.name}</strong><br>${s.industry || ""}<br>${s.site || ""}`
-      );
+      L.marker([s.lat, s.lng]).addTo(markersLayer).bindPopup(label(s));
     });
   }
 

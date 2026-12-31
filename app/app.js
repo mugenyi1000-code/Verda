@@ -920,6 +920,7 @@
     const b = document.getElementById("still-toggle");
     b.textContent = still ? "Let the pictures move" : "Stop the moving pictures";
     document.getElementById("photo-credits").onclick = showPhotoCredits;
+    document.getElementById("cookie-choice").onclick = () => VerdaLegal.ask(true);
     b.onclick = () => { state.stillPhotos = !still; save(); applyMotion(); };
   }
 
@@ -934,6 +935,8 @@
   }));
 
   const SECTIONS = [
+    // Reached from the footer; no menu group, so buildNav leaves them out.
+    ...Object.keys(VerdaLegal.PAGES).map(id => ({ id, label: () => VerdaLegal.PAGES[id].title, render: (main) => VerdaLegal.render(id, main) })),
     { id: "assistant", group: "monitor", label: () => T().assistant, render: (main) => assistant().render(main) },
     // Monitor — what's happening on site right now
     { id: "dashboard", group: "monitor", label: () => T().dashboard, render: renderDashboard },
@@ -1655,19 +1658,19 @@
       anon: "You do not have to say who you are. If you leave a contact, the company will see it.", send: "Send", sent: "Your report has been sent.",
       keep: "Write this code down. It is the only way to see the answer.", check: "Already reported? Check the answer", code: "Your code", look: "Check",
       goes: "This goes to", danger: "If anyone is in danger, call the police or emergency services first.", other: "You can also go to the authority directly:",
-      new: "Sent. Not read yet.", acknowledged: "The company has read it and is working on it.", resolved: "The company says this is resolved.", answer: "Their answer", poster: "Dust? Noise? Blasting? Tell us.", scan: "Scan with your phone. No name needed.",
+      new: "Sent. Not read yet.", acknowledged: "The company has read it and is working on it.", resolved: "The company says this is resolved.", answer: "Their answer", privacy: "Privacy Policy", poster: "Dust? Noise? Blasting? Tell us.", scan: "Scan with your phone. No name needed.",
       cats: { dust: "Dust or smoke", noise: "Noise", water: "Water", blasting: "Blasting or vibration", waste: "Waste", safety: "Danger or injury", land: "Land or crops", work: "Working conditions", other: "Something else" } },
     sw: { name: "Kiswahili", title: "Tuambie kuna tatizo gani", about: "Ni kuhusu nini?", what: "Nini kilitokea, na wapi?", contact: "Simu au barua pepe (si lazima)",
       anon: "Si lazima useme wewe ni nani. Ukiacha mawasiliano, kampuni itayaona.", send: "Tuma", sent: "Ripoti yako imetumwa.",
       keep: "Andika msimbo huu. Ndiyo njia pekee ya kuona jibu.", check: "Umeshatoa ripoti? Angalia jibu", code: "Msimbo wako", look: "Angalia",
       goes: "Hii inaenda kwa", danger: "Ikiwa mtu yuko hatarini, piga simu polisi au huduma za dharura kwanza.", other: "Unaweza pia kwenda kwa mamlaka moja kwa moja:",
-      new: "Imetumwa. Bado haijasomwa.", acknowledged: "Kampuni imeisoma na inaishughulikia.", resolved: "Kampuni inasema tatizo limetatuliwa.", answer: "Jibu lao", poster: "Vumbi? Kelele? Milipuko? Tuambie.", scan: "Skani kwa simu yako. Jina si lazima.",
+      new: "Imetumwa. Bado haijasomwa.", acknowledged: "Kampuni imeisoma na inaishughulikia.", resolved: "Kampuni inasema tatizo limetatuliwa.", answer: "Jibu lao", privacy: "Sera ya Faragha (Kiingereza)", poster: "Vumbi? Kelele? Milipuko? Tuambie.", scan: "Skani kwa simu yako. Jina si lazima.",
       cats: { dust: "Vumbi au moshi", noise: "Kelele", water: "Maji", blasting: "Milipuko au mtetemo", waste: "Taka", safety: "Hatari au jeraha", land: "Ardhi au mazao", work: "Mazingira ya kazi", other: "Jambo lingine" } },
     fr: { name: "Français", title: "Dites-nous ce qui ne va pas", about: "De quoi s'agit-il ?", what: "Que s'est-il passé, et où ?", contact: "Téléphone ou e-mail (facultatif)",
       anon: "Vous n'êtes pas obligé de dire qui vous êtes. Si vous laissez un contact, l'entreprise le verra.", send: "Envoyer", sent: "Votre signalement a été envoyé.",
       keep: "Notez ce code. C'est le seul moyen de voir la réponse.", check: "Déjà signalé ? Voir la réponse", code: "Votre code", look: "Voir",
       goes: "Ce message est envoyé à", danger: "Si quelqu'un est en danger, appelez d'abord la police ou les secours.", other: "Vous pouvez aussi vous adresser directement à l'autorité :",
-      new: "Envoyé. Pas encore lu.", acknowledged: "L'entreprise l'a lu et s'en occupe.", resolved: "L'entreprise indique que c'est résolu.", answer: "Sa réponse", poster: "Poussière ? Bruit ? Tirs de mine ? Dites-le-nous.", scan: "Scannez avec votre téléphone. Sans donner votre nom.",
+      new: "Envoyé. Pas encore lu.", acknowledged: "L'entreprise l'a lu et s'en occupe.", resolved: "L'entreprise indique que c'est résolu.", answer: "Sa réponse", privacy: "Politique de confidentialité (en anglais)", poster: "Poussière ? Bruit ? Tirs de mine ? Dites-le-nous.", scan: "Scannez avec votre téléphone. Sans donner votre nom.",
       cats: { dust: "Poussière ou fumée", noise: "Bruit", water: "Eau", blasting: "Tirs de mine ou vibrations", waste: "Déchets", safety: "Danger ou blessure", land: "Terres ou cultures", work: "Conditions de travail", other: "Autre chose" } }
   };
   const newCode = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[b % 32]).join("");
@@ -1722,7 +1725,7 @@
           <fieldset><legend>${t.about}</legend><div class="voice-cats">${Object.entries(t.cats).map(([id, label]) =>
             `<label><input type="radio" name="category" value="${id}" required /><span>${label}</span></label>`).join("")}</div></fieldset>
           <label>${t.what}<textarea name="body" rows="5" minlength="5" maxlength="4000" required></textarea></label>
-          <label>${t.contact}<input name="contact" maxlength="200" autocomplete="off" /></label><p class="small muted">${t.anon}</p>
+          <label>${t.contact}<input name="contact" maxlength="200" autocomplete="off" /></label><p class="small muted">${t.anon} <a href="#/privacy" target="_blank" rel="noopener">${t.privacy}</a></p>
           <button class="btn btn-primary voice-send">${t.send}</button><p class="voice-msg" role="alert"></p></form>`
           : `<p>${esc(problem)}</p>`}
         <details class="card" ${site ? "" : "open"}><summary>${t.check}</summary><form id="v-track"><label>${t.code}<input name="code" autocomplete="off" required /></label>
@@ -1867,7 +1870,7 @@
           <h1>Know what the law asks of your site. Before it asks.</h1>
           <p class="hero-lead">Verda is environmental, health and safety compliance monitoring for industrial
             sites — mines, quarries, factories and construction — across East and Central Africa. Screening,
-            permits, inspections, audits and the monthly report a lender actually accepts, in one place.</p>
+            permits, inspections, audits and monthly reports in the formats lenders ask for, in one place.</p>
           <div class="hero-cta">
             <a class="btn btn-invert" href="#/screening">${icon("screening")}Screen a project — free</a>
             <a class="btn btn-on-dark" href="#/dashboard" id="hero-signup">${T().signup}</a>
@@ -1916,8 +1919,8 @@
             <div class="free-card-icon">${icon("monitors")}</div>
             <span class="badge badge-good">Free</span>
             <h3>Who can do the work?</h3>
-            <p>Practitioners and firms with the countries, services and sectors each is registered for —
-              so a project that needs a study meets someone who can sign it.</p>
+            <p>A new directory where practitioners and firms list the countries, services and sectors they work in.
+              Check a registration with the regulator before you hire.</p>
             <div class="free-card-go">Open the directory →</div>
           </a>
           <a class="free-card" href="#/toolbox"><span class="card-photo" data-photo="sector-water"></span>
@@ -2126,6 +2129,7 @@
       ${upgrading ? `<p>This replaces your current plan today. The days left on it are not refunded.</p>` : ""}
       <div class="modal-actions">${b.methods.map(m => `<button class="btn btn-primary" data-method="${esc(m)}">${esc(LABEL[m] || m)}</button>`).join("")}
         <button class="btn btn-ghost" data-close>Cancel</button></div>
+      <p class="small">${item.credits ? "Unused credits can be refunded within 14 days." : "Refundable in full within 7 days."} <a href="#/refunds" target="_blank" rel="noopener">Refund Policy</a></p>
       <p class="small" data-msg></p></div></div>`);
     document.body.appendChild(overlay);
     const close = () => { overlay.remove(); done(); };
@@ -2271,12 +2275,30 @@
     });
   }
 
+  /* An account in a copy with no server is only a name on this device, but
+     people reuse passwords, so the password itself is never kept. Where the
+     browser offers no scrambling (plain http), nothing of it is kept at all. */
+  async function seal(email, password) {
+    if (!crypto.subtle) return "";
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("verda:" + email), iterations: 210000 }, key, 256);
+    return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  // Earlier versions kept it as typed. Replace what is still there.
+  async function sealLocalPasswords() {
+    const old = [...state.users, state.user].filter(u => u && u.password !== undefined);
+    if (!old.length) return;
+    for (const u of old) { u.seal = await seal(u.email, String(u.password)); delete u.password; }
+    save();
+  }
+
   function openAuthModal(mode) {
     const overlay = h(`<div class="modal-overlay"><div class="modal">
       <h2>${mode === "signup" ? T().signup : T().login}</h2>
       <p class="muted small">${apiOn()
-        ? "Your account is held on the Verda server — the password is hashed there and the session is an httpOnly cookie this page cannot read."
-        : "No server is configured for this deployment, so the account is held in this browser only. Set window.VERDA_API to point Verda at a Verda server."}</p>
+        ? "Your account is kept on the Verda server. Your password is scrambled, so nobody can read it."
+        : "This is a trial copy. Your account stays in this browser, on this device only."}</p>
       <form id="auth-form">
         ${mode === "signup" ? `
           <label>Full name<input required name="name" /></label>
@@ -2291,6 +2313,8 @@
           </label>` : ""}
         <label>Email<input required type="email" name="email" /></label>
         <label>Password<input required type="password" name="password" /></label>
+        ${mode === "signup" ? `<label class="check agree"><input required type="checkbox" name="terms" /><span>I am 18 or older and accept the
+          <a href="#/terms" target="_blank" rel="noopener">Terms</a> and have read the <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>` : ""}
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="auth-cancel">Cancel</button>
           <button type="submit" class="btn btn-primary">${mode === "signup" ? T().signup : T().login}</button>
@@ -2343,7 +2367,7 @@
         submitBtn.textContent = "Working\u2026";
         try {
           const payload = mode === "signup"
-            ? { name: fd.get("name"), email, password: fd.get("password"),
+            ? { name: fd.get("name"), email, password: fd.get("password"), terms: VerdaLegal.VERSION,
                 orgName: (fd.get("company") || "").trim() || fd.get("name") }
             : { email, password: fd.get("password") };
           const res = mode === "signup"
@@ -2379,13 +2403,16 @@
 
       if (mode === "signup") {
         if (state.users.some(u => u.email === email)) { alert("An account with that email already exists — log in instead."); return; }
-        const user = { name: fd.get("name"), email, company: fd.get("company"), industry: fd.get("industry"), role: fd.get("role"), password: fd.get("password") };
+        submitBtn.disabled = true;   // scrambling takes a moment; one tap, one account
+        const user = { name: fd.get("name"), email, company: fd.get("company"), industry: fd.get("industry"), role: fd.get("role"), seal: await seal(email, fd.get("password")), terms: VerdaLegal.VERSION };
         state.users.push(user);
         state.credits[email] = VERDA_SEED.freeSignupCredits;
         state.user = user;
       } else {
-        const u = state.users.find(u => u.email === email && u.password === fd.get("password"));
-        if (!u) { alert("No matching account. Try Free Sign Up."); return; }
+        submitBtn.disabled = true;
+        const mark = await seal(email, fd.get("password"));
+        const u = state.users.find(u => u.email === email && u.seal === mark);
+        if (!u) { submitBtn.disabled = false; alert("No matching account. Try Free Sign Up."); return; }
         state.user = u;
       }
       save();
@@ -3403,7 +3430,7 @@
     const close = () => overlay.remove();
 
     let marker = null, pickMap = null;
-    if (typeof L !== "undefined") {
+    const drawMap = () => {
       const start = (client && client.lat && client.lng) ? [client.lat, client.lng] : [0.3476, 32.5825];
       pickMap = L.map("pick-map").setView(start, client && client.lat ? 13 : 6);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
@@ -3415,7 +3442,9 @@
         marker = L.marker(e.latlng).addTo(pickMap);
         status.textContent = "Point taken from the map.";
       });
-    } else {
+    };
+    if (typeof L !== "undefined") VerdaLegal.gate(overlay.querySelector("#pick-map"), "Esri", drawMap);
+    else {
       overlay.querySelector("#pick-map").innerHTML =
         `<div class="pick-map-fallback">Map tiles are unavailable offline or behind a restricted network.
           Use the GPS button, the site's saved location, or type the coordinate below — all of which work without a connection.</div>`;
@@ -4848,8 +4877,10 @@
       main.querySelector("#verda-map").innerHTML =
         `<div class="muted" style="padding:20px;text-align:center;">Map tiles couldn't load — check your internet connection (this pulls a public Leaflet + ArcGIS/Esri basemap over the network).</div>`;
     } else {
-      VerdaMap.init("verda-map", state.theme);
-      VerdaMap.setMarkers(state.clients.filter(c => c.lat && c.lng));
+      VerdaLegal.gate(main.querySelector("#verda-map"), "Esri", () => {
+        VerdaMap.init("verda-map", state.theme);
+        VerdaMap.setMarkers(state.clients.filter(c => c.lat && c.lng));
+      });
     }
 
     renderSensitiveAreas(main.querySelector("#geo-panel"));
@@ -4868,8 +4899,20 @@
     main.querySelector("#mp-load").addEventListener("click", () => {
       const url = main.querySelector("#mp-url").value.trim();
       const frame = main.querySelector("#mp-frame");
-      if (!url) { frame.innerHTML = ""; return; }
-      frame.innerHTML = `<iframe src="${url}" allow="xr-spatial-tracking" allowfullscreen title="Matterport walkthrough"></iframe>`;
+      frame.innerHTML = "";
+      if (!url) return;
+      // A pasted link becomes part of the page, so only a real tour address may.
+      let tour = null;
+      try { tour = new URL(url); } catch { /* not an address */ }
+      if (!tour || tour.protocol !== "https:" || tour.hostname !== "my.matterport.com") {
+        frame.innerHTML = `<p role="alert">That is not a Matterport link. It should start with https://my.matterport.com/</p>`;
+        return;
+      }
+      VerdaLegal.gate(frame, "Matterport", () => {
+        const f = document.createElement("iframe");
+        f.src = tour.href; f.title = "Matterport walkthrough"; f.allow = "xr-spatial-tracking"; f.allowFullscreen = true; f.referrerPolicy = "no-referrer";
+        frame.append(f);
+      });
     });
   }
 
@@ -5773,7 +5816,7 @@
       const box = main.querySelector("#cr-server");
       if (!apiOn()) {
         box.innerHTML = `<h3>Where your data lives</h3>
-          <p>No server is configured for this copy of Verda, so <strong>everything you enter stays in this browser</strong>
+          <p>This is a trial copy of Verda, so <strong>everything you enter stays in this browser</strong>
              under one storage key. Clearing site data, or opening Verda in a different browser, means starting again.</p>
           <p class="muted small">To put it on a server, deploy the Verda server in <code>server/</code> and set
              <code>window.VERDA_API</code> to its address before <code>app.js</code> loads. The same screens then read
@@ -6469,7 +6512,7 @@
           <div class="page-header-text">
             <h1>${T().monitors}</h1>
             <p class="muted">Practitioners and firms, and the capacities each one is registered for. Screening results route
-              here: when someone's project needs a study, Verda shows them the monitors registered for that country and that work.</p>
+              here. People enter their own details and nobody at Verda has checked them: confirm a registration with the regulator before you hire.</p>
           </div>
         </div>
         <div class="tabs">
@@ -8669,6 +8712,10 @@
     buildNav();
     renderTopbar();
     route();
+    // The standalone pages load nothing from outside, so they need no question.
+    if (!standaloneRoute()) VerdaLegal.ask();
+    window.addEventListener("verda-consent", () => { if (!standaloneRoute() && ["maps", "cookies"].includes(currentSectionId())) route(); });
+    sealLocalPasswords();
     // Tapping the section already open changes no hash, so close on the tap too.
     document.getElementById("sidebar").addEventListener("click", (e) => { if (e.target.closest("a")) closeNav(); });
     document.getElementById("nav-scrim").addEventListener("click", closeNav);

@@ -43,10 +43,14 @@ When a transfer arrives, open the service's **Shell** page and run:
 
 Also needed before customers, and not something code can settle:
 
-- **A privacy notice, and advice on data protection law in each country.** Verda can
-  hold health checks and names. Some countries require registration, and have rules
-  on keeping personal data abroad; these servers are in Germany.
-- **Terms of service.**
+- **The policies.** Privacy, terms, refunds and cookies are written and live in
+  `app/legal.js`. They are drafts until a lawyer has read them. Set `LEGAL_NAME`,
+  `LEGAL_REGISTRATION`, `LEGAL_ADDRESS`, `PRIVACY_EMAIL` and `LEGAL_LAW`; until then the
+  pages say "to be added before launch".
+- **Permission to keep personal data abroad.** These servers are in Germany. Rwanda,
+  Tanzania and Zambia are reported to restrict that or to need a permit, and most of
+  the six countries require registration. Settle it with each regulator first.
+- **Contracts with the companies named in the privacy policy** (`docs/third-party-audit.md`).
 - **Community Voice.** Verda does not record who sent a report, but the hosting
   company may log visitors' addresses. Settle what its logs keep before promising
   anonymity on a poster.

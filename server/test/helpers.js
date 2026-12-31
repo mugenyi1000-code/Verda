@@ -127,7 +127,7 @@ export function clientFor(app) {
 
 export async function signUp(call, { email, name = "Test User", orgName = "Test Org", country = "ug" }) {
   const res = await call("POST", "/api/auth/signup",
-    { email, password: "correct horse battery", name, orgName, country });
+    { email, password: "correct horse battery", name, orgName, country, terms: "2026-12-31" });
   if (res.status !== 200) throw new Error(`signup failed: ${JSON.stringify(res.body)}`);
   return res.body;
 }

@@ -1,7 +1,11 @@
-/* The single-file build inlines this stylesheet and keeps no <head>, so the
-   font is requested from here rather than from a <link> that only exists in
-   app/index.html. @import must stay the first rule in the file. */
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+/* Our own copies of the lettering, so no other company sees who opens Verda. */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url("./fonts/plex-sans-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url("./fonts/plex-sans-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url("./fonts/plex-sans-600.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 700; font-display: swap; src: url("./fonts/plex-sans-700.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("./fonts/plex-mono-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url("./fonts/plex-mono-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap; src: url("./fonts/plex-mono-600.woff2") format("woff2"); }
 
 /* ============================================================================
    Verda — design tokens
@@ -34,6 +38,7 @@
   --ink-strong: #0b1611;       /* headings */
   --muted: #5a6b62;
   --border: #d9e4dd;
+  --field: #74877c;             /* edge of a box you type in: 3 to 1 or better */
   --line: #e8efea;             /* hairline — quieter than border */
   --warn: #b3372b;
   --ring: rgba(26, 107, 69, .26);
@@ -52,12 +57,13 @@
   --ink-strong: #06151f;
   --muted: #4d6673;
   --border: #d3e5ec;
+  --field: #668595;             /* edge of a box you type in: 3 to 1 or better */
   --line: #e6f0f4;
   --warn: #b3372b;
   --ring: rgba(10, 99, 131, .26);
 }
 :root[data-theme="amber"] {
-  --brand-1: #9c4a08;
+  --brand-1: #964707;
   --brand-2: #d97d0c;
   --brand-3: #fcefdf;
   --solid-1: #9c4a08;
@@ -70,6 +76,7 @@
   --ink-strong: #1a1107;
   --muted: #76634e;
   --border: #eddfc9;
+  --field: #947d60;             /* edge of a box you type in: 3 to 1 or better */
   --line: #f4ebdc;
   --warn: #a8301f;
   --ring: rgba(156, 74, 8, .26);
@@ -91,6 +98,7 @@
   --ink-strong: #f2f6fa;
   --muted: #8b9cb0;
   --border: #27374b;
+  --field: #6f849c;             /* edge of a box you type in: 3 to 1 or better */
   --line: #1f2d3e;
   --warn: #f08a7d;
   --ring: rgba(127, 184, 232, .3);
@@ -115,6 +123,7 @@
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
 }
 :root[data-theme="slate"] {
+  color-scheme: dark;            /* the browser's own calendar and list icons */
   --shadow-raise: 0 1px 2px rgba(0, 0, 0, .4);
   --shadow-float: 0 10px 28px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .3);
   --shadow-modal: 0 24px 60px rgba(0, 0, 0, .6), 0 6px 18px rgba(0, 0, 0, .4);
@@ -154,7 +163,7 @@ p  { line-height: 1.6; max-width: 74ch; }
 
 a { color: var(--brand-1); text-underline-offset: 2px; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
-[tabindex]:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+[tabindex]:focus-visible { outline: 2px solid var(--brand-1); outline-offset: 2px; }
 ::selection { background: var(--ring); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -281,13 +290,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
    Doubled class (.badge.badge-x) so these win over the base .badge rule
    regardless of source order. Every status badge carries its own label,
    so color never has to be read on its own. */
-.badge.badge-good { background: rgba(12, 163, 12, .16); color: #0a7d0a; }
+.badge.badge-good { background: rgba(12, 163, 12, .16); color: #086a08; }
 .badge.badge-warning { background: rgba(250, 178, 25, .24); color: #8a6000; }
 .badge.badge-serious { background: rgba(236, 131, 90, .24); color: #a54a22; }
 .badge.badge-critical { background: rgba(208, 59, 59, .16); color: #b02a2a; }
 :root[data-theme="slate"] .badge.badge-good { color: #4ed24e; }
 :root[data-theme="slate"] .badge.badge-warning { color: #fab219; }
-:root[data-theme="slate"] .badge.badge-serious { color: #ec835a; }
+:root[data-theme="slate"] .badge.badge-serious { color: #f3a282; }
 :root[data-theme="slate"] .badge.badge-critical { color: #f08585; }
 /* Severity encoded in form as well as colour: a left stripe survives a
    greyscale print and a colour-blind reader, which a pink row does not. */
@@ -462,9 +471,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   text-align: center; font-weight: 800; font-size: .9rem; color: #fff;
   border-radius: 7px; height: 38px;
 }
-.risk-good { background: #0ca30c; }
+.risk-good { background: #0a7d0a; }
 .risk-warning { background: #fab219; color: #4a3600; }
-.risk-serious { background: #ec835a; }
+.risk-serious { background: #ec835a; color: #3a1505; }
 .risk-critical { background: #d03b3b; }
 
 /* ---- Top bar ---- */
@@ -481,7 +490,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 .topbar-right select {
-  padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  padding: 7px 10px; border-radius: 9px; border: 1px solid var(--field); background: var(--surface); color: var(--text);
   font-size: .85rem; cursor: pointer; transition: border-color .15s ease;
 }
 .topbar-right select:hover { border-color: var(--brand-2); }
@@ -588,11 +597,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 /* ---- Forms ---- */
 label { display: block; margin: 12px 0; font-size: .8rem; font-weight: 500; color: var(--muted); letter-spacing: .005em; }
 input, select, textarea {
-  width: 100%; padding: 9px 11px; border-radius: var(--r-control); border: 1px solid var(--border);
+  width: 100%; padding: 9px 11px; border-radius: var(--r-control); border: 1px solid var(--field);
   background: var(--surface); color: var(--text); font-size: .9rem; margin-top: 5px; font-family: inherit;
   transition: border-color .14s ease, box-shadow .14s ease;
 }
-input::placeholder, textarea::placeholder { color: var(--muted); opacity: .75; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input:focus, select:focus, textarea:focus {
   outline: none; border-color: var(--brand-1); box-shadow: 0 0 0 3px var(--ring);
 }
@@ -1340,3 +1349,49 @@ body.standalone #main { display: block; margin: 0; padding: 0; width: 100%; max-
 .credits ul { list-style: none; margin: 16px 0; padding: 0; }
 .credits li { padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .credits form { position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 14px 24px; background: var(--surface); border-top: 1px solid var(--border); }
+footer.app-footer p { max-width: none; margin: 0 0 6px; }
+.app-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; }
+.app-footer nav a { padding: 8px 4px; }
+/* On the numbers in a coloured risk square, grey is not enough. */
+.vz-band + .vz-m { fill: var(--ink-strong); }
+#sidebar :focus-visible, #tabbar :focus-visible, :is(.hero-lg, .page-header, .cta-band) :focus-visible, a.sig:focus-visible { outline-color: var(--lime); }
+
+/* ---- Policies and the cookie question ---- */
+.legal-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.legal-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--field); border-radius: var(--r-pill); background: var(--surface); text-decoration: none; font-weight: 500; }
+.legal-tabs a[aria-current] { background: var(--solid-1); border-color: var(--solid-1); color: #fff; }
+.legal-short { border-left: 5px solid var(--brand-1); }
+.legal h2 { font-size: 1.15rem; margin: 30px 0 8px; } .legal-short h2 { margin-top: 0; }
+.legal p, .legal li, .legal td, .legal th { font-size: 1rem; line-height: 1.6; } .legal .small { font-size: .88rem; }
+.legal ul { margin: 8px 0; padding-left: 22px; max-width: 74ch; } .legal li { margin: 5px 0; }
+.legal td { vertical-align: top; min-width: 130px; }
+.legal-gap { background: #ffe08a; color: #3d2c00; padding: 2px 6px; border-radius: 4px; }
+.consent { position: fixed; inset: auto 16px 16px; z-index: 60; margin: 0 auto; max-width: 980px; display: flex; align-items: center; gap: 14px 28px; padding: 18px 22px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--field); border-radius: var(--r-feature); box-shadow: var(--shadow-modal); }
+.consent h2 { font-size: 1.1rem; margin: 0 0 4px; } .consent p { margin: 0; font-size: .94rem; }
+.consent-buttons { display: flex; flex: none; gap: 10px; }
+/* The two answers look the same on purpose: neither is the easy one. */
+.consent-buttons .btn { min-height: 46px; justify-content: center; background: var(--surface); color: var(--brand-1); border: 2px solid var(--brand-1); }
+.consent-buttons .btn:hover { background: var(--brand-3); }
+.gate { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; min-height: 160px; padding: 20px; text-align: center; background: var(--surface-2); }
+.gate p { margin: 0; }
+.agree { display: flex; align-items: flex-start; gap: 10px; font-size: .9rem; line-height: 1.5; color: var(--text); }
+body.standalone .consent { display: none; }
+@media (max-width: 900px) {
+  .consent { flex-direction: column; align-items: stretch; inset: auto 10px calc(72px + env(safe-area-inset-bottom)); padding: 14px 16px; z-index: 37; max-height: 60vh; overflow: auto; }
+}
+@media (max-width: 420px) { .consent-buttons { flex-direction: column; } }
+@media print { .consent, .legal-tabs { display: none; } }
+/* Room to scroll the footer clear of the question. */
+body:not(.standalone):has(.consent) { padding-bottom: 150px; }
+@media (max-width: 900px) { body:not(.standalone):has(.consent) { padding-bottom: 340px; } }
+@media (max-width: 620px) {
+  /* Each row becomes a small card, so nothing is cut off at the side. */
+  .table-scroll .legal-table { min-width: 0; }
+  .legal-table thead { display: none; }
+  .legal-table, .legal-table tbody, .legal-table tr, .legal-table td { display: block; min-width: 0; white-space: normal; }
+  .legal-table tr { padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .legal-table td { padding: 3px 0; border: 0; overflow-wrap: anywhere; }
+  .legal-table td::before { content: attr(data-head) ": "; font-weight: 600; }
+  .sector-tile { --shade: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 80%, transparent) 44%, transparent 82%); }
+}

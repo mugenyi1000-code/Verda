@@ -61,7 +61,7 @@ test("a duplicate email does not confirm the account exists", async (t) => {
   t.after(() => app.close());
   await signUp(clientFor(app), { email: "taken@example.com" });
   const res = await clientFor(app)("POST", "/api/auth/signup",
-    { email: "taken@example.com", password: "another good one", name: "B", orgName: "B Ltd" });
+    { email: "taken@example.com", password: "another good one", name: "B", orgName: "B Ltd", terms: "2026-12-31" });
   assert.equal(res.status, 409);
   assert.doesNotMatch(JSON.stringify(res.body), /already|exists|taken by/i);
 });
@@ -93,4 +93,15 @@ test("signup rejects a short password and a bad address", async (t) => {
     { email: "d@example.com", password: "short", name: "D" })).status, 400);
   assert.equal((await call("POST", "/api/auth/signup",
     { email: "not-an-email", password: "a good long one", name: "D" })).status, 400);
+});
+
+test("an account needs the terms accepted, and the version is on record", async (t) => {
+  const { app, pool } = await freshApp();
+  t.after(() => app.close());
+  const person = { email: "e@example.com", password: "a good long one", name: "E" };
+  const call = clientFor(app);
+  for (const terms of [undefined, true, "yes"]) assert.equal((await call("POST", "/api/auth/signup", { ...person, terms })).status, 400);
+  assert.equal((await call("POST", "/api/auth/signup", { ...person, terms: "2026-12-31" })).status, 200);
+  const { rows } = await pool.query("select detail from audit_log where action = 'auth.signup'");
+  assert.deepEqual(rows.map(r => r.detail), [{ terms: "2026-12-31" }]);
 });

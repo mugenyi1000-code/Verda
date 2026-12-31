@@ -22,12 +22,16 @@ export default async function authRoutes(app) {
   const allow = makeLimiter();
 
   app.post("/api/auth/signup", async (req, reply) => {
-    const { email, password, name, orgName, country } = req.body || {};
+    const { email, password, name, orgName, country, terms } = req.body || {};
     if (!emailOk(email)) return reply.code(400).send({ error: "enter a valid email address" });
     if (typeof password !== "string" || password.length < 10) {
       return reply.code(400).send({ error: "password must be at least 10 characters" });
     }
     if (!name || typeof name !== "string") return reply.code(400).send({ error: "name is required" });
+    // The version agreed to, kept in the audit log as the proof of it.
+    if (typeof terms !== "string" || !/^\d{4}-\d\d-\d\d$/.test(terms)) {
+      return reply.code(400).send({ error: "accept the terms of service to create an account" });
+    }
 
     // Each new account carries free AI credits and costs a slow hash.
     if (!allow("signup:" + req.ip, 20) || !allow("signup", 200)) return reply.code(429).send({ error: SLOW_DOWN });
@@ -55,7 +59,7 @@ export default async function authRoutes(app) {
     });
 
     const { token, expiresAt } = await createSession(userId, { userAgent: req.headers["user-agent"], ip: req.ip });
-    await audit({ orgId: out.orgId, userId, action: "auth.signup", entity: "user", entityId: userId, ip: req.ip });
+    await audit({ orgId: out.orgId, userId, action: "auth.signup", entity: "user", entityId: userId, detail: { terms }, ip: req.ip });
     reply.setCookie(COOKIE, token, cookieOptions(expiresAt));
     return { user: { id: userId, email, name }, orgId: out.orgId || null };
   });

@@ -5,6 +5,8 @@ import { closePool } from "./db.js";
 import { migrate } from "./migrate.js";
 
 assertProductionConfig();
+const missing = ["address", "email", "law"].filter(k => !config.legal[k]);
+if (missing.length) console.warn(`The privacy policy and terms are not finished: set ${missing.map(k => ({ address: "LEGAL_ADDRESS", email: "PRIVACY_EMAIL", law: "LEGAL_LAW" })[k]).join(", ")}`);
 localPrices();   // a malformed price list fails here, not in someone's checkout
 await migrate((m) => console.log(m));
 

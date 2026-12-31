@@ -19,10 +19,12 @@ const APP = path.join(__dirname, "..", "app");
 const OUT_DIR = path.join(__dirname, "..", "dist");
 const read = (f) => fs.readFileSync(path.join(APP, f), "utf8");
 
-// Photographs travel inside the stylesheet: a single file has no img/ folder.
-const css = read("styles.css").replace(/url\("\.\/img\/([\w-]+)\.webp"\)/g, (_, name) =>
+// Photographs and lettering travel inside the stylesheet: a single file has no folders.
+const css = read("styles.css").replace(/url\("\.\/fonts\/([\w-]+)\.woff2"\)/g, (_, name) =>
+  `url("data:font/woff2;base64,${fs.readFileSync(path.join(APP, "fonts", name + ".woff2")).toString("base64")}")`).replace(/url\("\.\/img\/([\w-]+)\.webp"\)/g, (_, name) =>
   `url("data:image/webp;base64,${fs.readFileSync(path.join(APP, "img", name + ".webp")).toString("base64")}")`);
 let appJs = read("app.js");
+const legalJs = read("legal.js");
 const dataJs = read("data.js");
 const aiJs = read("ai.js");
 const ehsqJs = read("ehsq.js");
@@ -37,7 +39,7 @@ const qrJs = read("qr.js");
 // Inlining a file inside <script> means any literal closing tag in it — even in
 // a comment — ends the script early and breaks the whole bundle, with a syntax
 // error that points nowhere near the cause. Catch it at build time instead.
-for (const [name, src] of [["app.js", appJs], ["data.js", dataJs], ["ai.js", aiJs], ["ehsq.js", ehsqJs], ["visuals.js", visualsJs], ["tasks.js", tasksJs], ["assistant.js", assistantJs], ["api.js", apiJs], ["qr.js", qrJs]]) {
+for (const [name, src] of [["app.js", appJs], ["legal.js", legalJs], ["data.js", dataJs], ["ai.js", aiJs], ["ehsq.js", ehsqJs], ["visuals.js", visualsJs], ["tasks.js", tasksJs], ["assistant.js", assistantJs], ["api.js", apiJs], ["qr.js", qrJs]]) {
   if (/<\/script/i.test(src)) {
     console.error(`build: ${name} contains a literal </script, which would end the inlined tag early`);
     process.exit(1);
@@ -188,6 +190,9 @@ ${seedScript}
 </script>
 <script>
 ${assistantJs}
+</script>
+<script>
+${legalJs}
 </script>
 <script>
 ${appJs}

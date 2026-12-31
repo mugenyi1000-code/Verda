@@ -79,6 +79,16 @@ export const config = {
   billingEmail: process.env.BILLING_EMAIL || "",
   get billingOn() { return !!(this.flutterwave.secretKey || this.manualPaymentInstructions); },
 
+  /* Who the policies say runs this service. All public. What is missing shows on
+     the policy pages as "to be added before launch". */
+  legal: {
+    company: process.env.LEGAL_NAME || "EEIS",
+    registration: process.env.LEGAL_REGISTRATION || "",
+    address: process.env.LEGAL_ADDRESS || "",
+    email: process.env.PRIVACY_EMAIL || "",
+    law: process.env.LEGAL_LAW || ""
+  },
+
   // How long a password-reset link stays usable.
   resetTtlHours: 2,
   // How long a report share link stays usable unless the issuer shortens it.

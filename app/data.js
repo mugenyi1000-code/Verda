@@ -2325,7 +2325,7 @@ licensed waste transporter. Keep waste transfer records for every collection.` }
       cta: "Best for consultancies" },
     { id: "enterprise", name: "Enterprise", price: null, per: "quote", seats: "unlimited sites and users",
       pitch: "For multi-site operators and lender-reporting obligations.",
-      features: ["Everything in Business", "Single sign-on and role-based permissions", "Custom checklists and report templates", "API access and data export", "Onboarding and training", "Named account manager"],
+      features: ["Everything in Business", "Role-based permissions", "Custom checklists and report templates", "Data export", "Onboarding and training", "Named account manager"],
       cta: "Talk to us" }
   ],
 
