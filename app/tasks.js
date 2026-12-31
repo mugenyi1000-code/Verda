@@ -74,6 +74,49 @@
   const RESULTS = ["Conforms", "Partially conforms", "Does not conform", "Not enough evidence"];
   const GRADES = ["Major non-conformity", "Minor non-conformity", "Observation", "Opportunity for improvement"];
 
+  /* The free project check. The same ids and words as data.js, kept here too
+     because the server builds the question from them, never from what a
+     visitor sends. tools/check-tasks.js compares the two. */
+  const COUNTRIES = { ug: "Uganda", ke: "Kenya", tz: "Tanzania", cd: "DR Congo", zm: "Zambia", rw: "Rwanda" };
+  const SECTORS = {
+    "housing": ["Housing, apartments or an estate", "units"],
+    "commercial": ["Offices, shops, a hotel or a warehouse", "hectares"],
+    "institution": ["School, clinic or hospital", "beds / rooms"],
+    "roads": ["Road, bridge or other transport infrastructure", "kilometres"],
+    "power": ["Power generation, transmission or a substation", "MW"],
+    "dam": ["Dam, reservoir or major water abstraction scheme", "m³ per day (or m³ stored)"],
+    "water-supply": ["Water supply, sewerage or a treatment works", "m³ per day (or m³ stored)"],
+    "waste": ["Waste facility — landfill, transfer, treatment or incineration", "tonnes per day"],
+    "mining-lsm": ["Mining — open pit or underground", "hectares"],
+    "mining-asm": ["Artisanal or small-scale mining", "hectares"],
+    "quarry": ["Quarry, sand or aggregate extraction", "hectares"],
+    "oilgas": ["Oil, gas or petroleum storage and handling", "m³ per day (or m³ stored)"],
+    "manufacturing": ["Factory or manufacturing plant", "hectares"],
+    "agroprocessing": ["Agro-processing — milling, coffee, tea, abattoir, tannery", "hectares"],
+    "agriculture": ["Farming, plantation or irrigation scheme", "hectares"],
+    "forestry": ["Forestry, logging or a timber plantation", "hectares"],
+    "aquaculture": ["Fish farming or aquaculture", "hectares"],
+    "tourism": ["Lodge, camp or tourism development", "beds / rooms"],
+    "telecom": ["Telecom mast, tower or data centre", ""],
+    "other": ["Something else", ""]
+  };
+  const FACTS = {
+    "wetland": "In, or draining directly into, a wetland, swamp or marsh",
+    "protected": "Inside or bordering a national park, forest reserve or other protected area",
+    "water": "Within about 100 m of a river, lake or shoreline",
+    "groundwater": "Will abstract groundwater or surface water",
+    "effluent": "Will discharge effluent or wastewater",
+    "air": "Will have a stack, kiln, furnace or significant dust",
+    "hazardous": "Will store, use or generate hazardous materials or waste",
+    "explosives": "Will use explosives or blasting",
+    "resettlement": "People will have to move, or land will be acquired",
+    "clearing": "Vegetation or trees will be cleared",
+    "settlement": "Homes, schools or a market are within about 500 m",
+    "heritage": "A cultural, burial or archaeological site is present or suspected",
+    "transboundary": "Effects could cross a national border"
+  };
+  const SAID = ["yes", "no", "unsure"];
+
   /* ----------------------------- THE ANSWER SHAPES ----------------------- */
   const str = { type: "string" }, int = { type: "integer" };
   const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -93,14 +136,22 @@
       results: arr(obj({ item: str, result: { type: "string", enum: RESULTS }, grade: { type: "string", enum: [...GRADES, "None"] }, evidence: arr(str), note: str }))
     }),
     report: obj({ summary: str, sections: arr(obj({ id: str, text: str, evidence: arr(str) })), gaps: arr(str) }),
-    ask: obj({ answer: str, evidence: arr(str), proposals: arr(proposal) })
+    ask: obj({ answer: str, evidence: arr(str), proposals: arr(proposal) }),
+    screen: obj({
+      reply: str, name: str,
+      country: { type: "string", enum: ["none", ...Object.keys(COUNTRIES)] },
+      sector: { type: "string", enum: ["none", ...Object.keys(SECTORS)] },
+      size: obj({ value: str, quote: str }),
+      facts: arr(obj({ id: { type: "string", enum: Object.keys(FACTS) }, answer: { type: "string", enum: SAID }, quote: str }))
+    })
   };
   // Shown where the answer shape cannot be enforced by the service itself.
   const EXAMPLES = {
     read: `{"site":[{"name":"name","value":"..."}],"documents":[{"file":1,"page":1,"kind":"Accident book page","summary":"..."}],"records":[{"list":"incidents","file":1,"page":1,"quote":"exact words on the paper","confidence":"high","fields":[{"name":"date","value":"2026-10-04"}]}],"unreadable":[{"file":1,"page":2,"what":"..."}]}`,
     audit: `{"summary":"...","results":[{"item":"0-0","result":"Conforms","grade":"None","evidence":["F3"],"note":"..."}]}`,
     report: `{"summary":"...","sections":[{"id":"safety","text":"...","evidence":["F3"]}],"gaps":["..."]}`,
-    ask: `{"answer":"...","evidence":["F3"],"proposals":[{"list":"actions","why":"...","fields":[{"name":"title","value":"..."}]}]}`
+    ask: `{"answer":"...","evidence":["F3"],"proposals":[{"list":"actions","why":"...","fields":[{"name":"title","value":"..."}]}]}`,
+    screen: `{"reply":"...","name":"","country":"none","sector":"quarry","size":{"value":"3","quote":"3 hectares"},"facts":[{"id":"explosives","answer":"yes","quote":"we will blast"}]}`
   };
 
   /* ------------------------------ INSTRUCTIONS --------------------------- */
@@ -161,10 +212,25 @@ Task: answer the user's question about their site, like an experienced colleague
 - If the user asks you to record, plan or raise something, put it in proposals; the user confirms it before it is saved. Never say it has been saved. Leave out any field you were not told, except that you may suggest a priority or a due date for an action. Otherwise proposals is empty.
 - If there is danger to life now, say first: stop the work, move people away, call for help.
 Registers and fields for proposals:
-${fieldList()}`
+${fieldList()}`,
+    screen: `${COMMON}
+
+Task: help somebody find out which environmental study their planned project needs. They describe it in their own words. You pick out the facts. Verda then works out the result from fixed rules: you never decide it.
+- Look only at the user's newest message for new facts. Earlier turns are there so you understand short replies such as "yes" or "the second one". Return only what the newest message says or changes. Everything else stays "none", empty, or left out.
+- country: only if they name it, or name a place that is clearly in one of these countries: ${Object.entries(COUNTRIES).map(x => x.join(" = ")).join(", ")}.
+- sector: the closest project type, or "none" if they have not said. If two fit, take the one with the larger effect on land and people. Types, with the unit its size is counted in:
+${Object.entries(SECTORS).map(([id, [label, unit]]) => `${id} = ${label}${unit ? ` (${unit})` : " (no size needed)"}`).join("\n")}
+- size.value: plain digits, converted to the unit of that project type (1 acre is 0.405 hectares). "unsure" if they say they do not know. Empty if they gave no size, or gave it in something that cannot be converted: then say in reply what is needed.
+- facts: only what they said, or what cannot be otherwise from what they said. A quarry that will blast uses explosives. A place name alone tells you nothing about wetlands, rivers or parks. Silence is not "no": leave the fact out. "None of these" answers the facts Verda just asked about. Use "unsure" only if they say they do not know. Facts:
+${Object.entries(FACTS).map(x => x.join(" = ")).join("\n")}
+- quote: the exact words from the newest message that show it, up to 15 words.
+- name: the project's name, only if they gave it one.
+- reply: at most 60 words, in the user's language. Say what you understood, or answer their question. Do not list what is still missing and do not ask the next question, because Verda asks it straight after your reply. Ask only when something they said is unclear.
+- Never say which study is needed unless a result is given below. If one is given, explain it from its own reasons. Do not state fees, waiting times, or limits as fact: the authority confirms those.
+- If the message has nothing to do with a project, its site or environmental approval, say in one sentence that this page only checks projects.`
   };
 
-  const block = (title, text) => `<${title}>\n${String(text).replace(/<\/?(records|documents|checklist|question|figures|findings|libraries|sections|conversation|job)>/gi, "")}\n</${title}>`;
+  const block = (title, text) => `<${title}>\n${String(text).replace(/<\/?(records|documents|checklist|question|figures|findings|libraries|sections|conversation|job|known|result|message)>/gi, "")}\n</${title}>`;
   const facts = (list) => (list || []).map(x => `${x.id} | ${x.text}`).join("\n") || "(no records)";
   const job = (p) => block("job", [["Site", p.site], ["Country", p.country], ["Industry", p.industry], ["Period", p.period], ["Today", p.today]]
     .filter(x => x[1]).map(x => `${x[0]}: ${x[1]}`).join("\n"));
@@ -178,14 +244,35 @@ ${fieldList()}`
     report: (p) => [job(p), block("figures", facts(p.figures)), block("records", facts(p.facts)), block("findings", (p.findings || []).join("\n") || "(no findings)"),
       block("sections", (p.sections || []).map(s => `${s.id} | ${s.label}${s.hint ? `: ${s.hint}` : ""}`).join("\n")), `Write the report${p.language ? ` in ${p.language}` : ""}.`].join("\n\n"),
     ask: (p) => [job(p), libs(p.vocab), block("records", facts([...(p.figures || []), ...(p.facts || [])])),
-      (p.history || []).length ? block("conversation", p.history.map(t => `${t.who}: ${t.text}`).join("\n")) : "", block("question", p.question)].filter(Boolean).join("\n\n")
+      (p.history || []).length ? block("conversation", p.history.map(t => `${t.who}: ${t.text}`).join("\n")) : "", block("question", p.question)].filter(Boolean).join("\n\n"),
+    screen: (raw) => {
+      const p = screenPayload(raw), said = Object.entries(p.facts);
+      return [block("known", [`Country: ${COUNTRIES[p.country] || "not known"}`, `Project type: ${p.sector || "not known"}`, `Size: ${p.size || "not known"}`,
+        `Facts: ${said.map(x => x.join(" = ")).join(", ") || "none yet"}`, `Verda just asked about: ${p.asked.join(", ") || "nothing in particular"}`].join("\n")),
+        p.result ? block("result", p.result) : "", p.history.length ? block("conversation", p.history.map(t => `${t.who}: ${t.text}`).join("\n")) : "",
+        block("message", p.message)].filter(Boolean).join("\n\n");
+    }
   };
+
+  /* Anybody may use the project check, so only these pieces of what a browser
+     sends are used, each cut to size. */
+  function screenPayload(raw) {
+    const p = raw || {}, facts = {}, cut = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
+    const has = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
+    Object.keys(FACTS).forEach(id => { if (p.facts && SAID.includes(p.facts[id])) facts[id] = p.facts[id]; });
+    return {
+      message: cut(p.message, 2000), country: has(COUNTRIES, p.country) ? p.country : "", sector: has(SECTORS, p.sector) ? p.sector : "",
+      size: cut(p.size, 40), facts, asked: (Array.isArray(p.asked) ? p.asked : []).filter(id => has(FACTS, id)).slice(0, 13), result: cut(p.result, 1500),
+      history: (Array.isArray(p.history) ? p.history : []).slice(-6).map(t => ({ who: t && t.who === "User" ? "User" : "Verda", text: cut(t && t.text, 600) })).filter(t => t.text)
+    };
+  }
 
   const TASKS = Object.keys(SCHEMAS);
   /* { system, user, schema } for a service that enforces the shape. */
   const LISTS = ["facts", "figures", "items", "files", "history", "sections", "findings"];
   const build = (task, payload) => {
-    LISTS.forEach(k => { if (payload && payload[k] !== undefined && !Array.isArray(payload[k])) throw new TypeError(`${k} must be a list`); });
+    // The project check cleans its own payload: see screenPayload.
+    if (task !== "screen") LISTS.forEach(k => { if (payload && payload[k] !== undefined && !Array.isArray(payload[k])) throw new TypeError(`${k} must be a list`); });
     return shape(task, payload);
   };
   const shape = (task, payload) => ({ system: SYSTEM[task], user: USER[task](payload || {}), schema: SCHEMAS[task] });
@@ -298,6 +385,23 @@ ${fieldList()}`
     };
   }
 
+  /* What one message told us. A fact counts as heard only if the words it
+     rests on really are in the message; otherwise the person is asked to check. */
+  function cleanScreen(answer, ctx) {
+    const words = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const a = answer || {}, message = words(ctx && ctx.message), seen = new Set();
+    // Whole words, except in scripts that do not put spaces between them.
+    const heard = (q) => { const w = words(q); return !!w && (/[\u3040-\u9fff]/.test(w) ? message.includes(w) : ` ${message} `.includes(` ${w} `)); };
+    const size = a.size || {}, value = text(size.value, 30), known = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
+    return {
+      reply: String(a.reply || "").trim().slice(0, 1200), name: text(a.name, 120),
+      country: known(COUNTRIES, a.country) ? a.country : "", sector: known(SECTORS, a.sector) ? a.sector : "",
+      size: value === "unsure" ? { value, quote: "", heard: true } : /^\d+(\.\d+)?$/.test(value) && Number(value) > 0 ? { value: String(Number(value)), quote: text(size.quote, 160), heard: heard(size.quote) } : null,
+      facts: list(a.facts).filter(x => x && known(FACTS, x.id) && SAID.includes(x.answer) && !seen.has(x.id) && seen.add(x.id))
+        .map(x => ({ id: x.id, answer: x.answer, quote: text(x.quote, 160), heard: heard(x.quote) }))
+    };
+  }
+
   /* The same entry, already filed? */
   function isDuplicate(listName, values, existing) {
     const key = (row) => REGISTERS[listName].key.map(k => plain(row[k] ?? "")).join("|");
@@ -306,5 +410,5 @@ ${fieldList()}`
   }
 
   globalThis.VerdaTasks = { TASKS, REGISTERS, SITE_FIELDS, RESULTS, GRADES, SCHEMAS, build, buildText, snap, optionsFor,
-    readValue, cleanRead, cleanAudit, cleanReport, cleanAsk, strayNumbers, isDuplicate };
+    COUNTRIES, SECTORS, FACTS, screenPayload, readValue, cleanRead, cleanAudit, cleanReport, cleanAsk, cleanScreen, strayNumbers, isDuplicate };
 })();

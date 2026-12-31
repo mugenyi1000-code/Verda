@@ -37,6 +37,11 @@ export const config = {
   // one team or person, and for the whole server.
   aiFreePerDay: Number(process.env.AI_FREE_PER_DAY || 30),
   aiDailyLimit: Number(process.env.AI_DAILY_LIMIT || 300),
+  /* The free project check needs no account, so it has its own allowance and
+     strangers cannot use up the one customers rely on. Many phones share one
+     internet address here, so the first number cannot be small. */
+  aiScreeningPerDay: Number(process.env.AI_SCREENING_PER_DAY || 60),
+  aiScreeningDailyLimit: Number(process.env.AI_SCREENING_DAILY_LIMIT || 500),
   sessionTtlDays: 30,
   // Free AI credits for a person's first organisation. They cost real money.
   signupCredits: Number(process.env.SIGNUP_CREDITS || 100),
@@ -106,7 +111,7 @@ export function assertProductionConfig() {
   if (config.env === "production" && !config.cookieSecure) {
     throw new Error("COOKIE_SECURE=1 is required in production — session cookies must not travel in clear");
   }
-  for (const [name, n] of [["SIGNUP_CREDITS", config.signupCredits], ["AI_FREE_PER_DAY", config.aiFreePerDay], ["AI_DAILY_LIMIT", config.aiDailyLimit]]) {
+  for (const [name, n] of [["SIGNUP_CREDITS", config.signupCredits], ["AI_FREE_PER_DAY", config.aiFreePerDay], ["AI_DAILY_LIMIT", config.aiDailyLimit], ["AI_SCREENING_PER_DAY", config.aiScreeningPerDay], ["AI_SCREENING_DAILY_LIMIT", config.aiScreeningDailyLimit]]) {
     if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number, 0 or more`);
   }
   if (config.env === "production" && config.allowedOrigins[0] === "http://localhost:8080") {

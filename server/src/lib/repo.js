@@ -572,6 +572,14 @@ export async function audit({ orgId, userId, action, entity, entityId, detail, i
   );
 }
 
+/* Messages to the free project check in the last day: from one address, and in all. */
+export async function screeningUse(ip) {
+  const since = new Date(Date.now() - 24 * 3600_000);
+  const count = async (where, args) => Number((await one(
+    `select count(*)::int as n from audit_log where action = 'screening.start' and created_at > $1${where}`, [since, ...args])).n);
+  return { mine: await count(" and ip = $2", [ip]), all: await count("", []) };
+}
+
 /* AI jobs started in the last day: by this team or person, and by everybody. */
 export async function assistantUse(orgId, userId) {
   assertOrg(orgId);

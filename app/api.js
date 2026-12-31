@@ -179,6 +179,8 @@
        does not stop anyone screening a project. */
     screenings: {
       submit: (d) => call("POST", "/api/screenings", d),
+      ready: () => call("GET", "/api/screenings/ask"),
+      ask: (payload) => call("POST", "/api/screenings/ask", { payload }),
       leads: (orgId) => call("GET", `/api/orgs/${orgId}/screenings`)
     },
 

@@ -1395,3 +1395,24 @@ body:not(.standalone):has(.consent) { padding-bottom: 150px; }
   .legal-table td::before { content: attr(data-head) ": "; font-weight: 600; }
   .sector-tile { --shade: linear-gradient(0deg, var(--deep) 0%, color-mix(in srgb, var(--deep) 80%, transparent) 44%, transparent 82%); }
 }
+
+/* ---- Free project check: a conversation ---- */
+.screen-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 18px; }
+.screen-grid > .card { margin: 0; }
+.screen-head { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: space-between; align-items: center; }
+.screen-head h2 { margin: 0; }
+.screen-country { display: flex; align-items: center; gap: 8px; margin: 0; } .screen-country select { width: auto; margin: 0; min-height: 44px; }
+#scr-chat .chat-log { max-height: 46vh; overflow-y: auto; }
+#scr-chat .chat-log:empty { display: none; }
+.screen-ask { margin: 0 0 18px; padding: 16px 18px; border: 1px solid var(--border); border-left: 4px solid var(--brand-1); border-radius: 12px; }
+.screen-ask h3, .screen-ask legend { margin: 0 0 10px; padding: 0; font-size: 1.05rem; font-weight: 600; color: var(--ink-strong); }
+.screen-ask fieldset { margin: 0; padding: 0; border: 0; }
+.screen-tick { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; padding: 8px 0; cursor: pointer; color: var(--ink); font-size: 1rem; line-height: 1.4; }
+.screen-tick input { flex: none; width: 22px; height: 22px; margin: 0; }
+.screen-size { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; } .screen-size label { margin: 0; } .screen-size .btn { min-height: 44px; }
+.screen-facts { list-style: none; margin: 10px 0 0; padding: 0; }
+.screen-facts li { padding: 10px 0; border-top: 1px solid var(--border); }
+.screen-facts label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; } .screen-facts select { flex: none; width: 116px; margin: 0; }
+.screen-check { color: var(--warn); font-weight: 600; }
+#scr-known details { margin-top: 14px; } #scr-known summary { padding: 11px 0; cursor: pointer; font-weight: 600; }
+@media (max-width: 900px) { .screen-grid { grid-template-columns: minmax(0, 1fr); } #scr-chat .chat-log { max-height: none; } }

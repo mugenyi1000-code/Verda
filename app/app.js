@@ -5920,9 +5920,11 @@
   const tierMax = (a, b) => (TIER_ORDER[b] > TIER_ORDER[a] ? b : a);
 
   function screeningState() {
-    if (!state.screening) state.screening = { sector: "", scale: "", triggers: [], photos: [], coords: null, projectName: "", notes: "" };
-    if (!Array.isArray(state.screening.photos)) state.screening.photos = [];
-    if (!Array.isArray(state.screening.triggers)) state.screening.triggers = [];
+    const s = state.screening = state.screening || {};
+    ["sector", "scale", "projectName", "notes", "told"].forEach(k => { if (typeof s[k] !== "string") s[k] = ""; });
+    // triggers: said yes. no: said no. unsure: asked, and they do not know.
+    ["triggers", "no", "unsure", "photos", "talk"].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
+    if (!s.said) s.said = {};
     return state.screening;
   }
 
@@ -5992,180 +5994,243 @@
             lead: "This project falls in the upper tier. Budget for a full study with stakeholder consultation — it is the long path, and starting it late is what delays projects." }
   };
 
+  /* The questions Verda asks when something is still open, a few at a time. */
+  const SCREEN_ASKS = [
+    ["Where is it? Tick what is true.", ["wetland", "protected", "water", "transboundary"]],
+    ["What will it use, or give off? Tick what is true.", ["groundwater", "effluent", "air", "hazardous", "explosives"]],
+    ["Who and what is there now? Tick what is true.", ["resettlement", "settlement", "clearing", "heritage"]]
+  ];
+  const SCREEN_TRIES = ["A 3 hectare stone quarry with blasting, 300 m from a village", "40 apartments in Kigali, on land that is already cleared", "A coffee washing station beside a river in Kenya"];
+  const screenLabel = (id) => VERDA_SEED.screeningTriggers.find(t => t.id === id).label;
+  const screenFact = (ans, id) => ans.triggers.includes(id) ? "yes" : ans.no.includes(id) ? "no" : ans.unsure.includes(id) ? "unsure" : "";
+  // Facts nobody has settled. A blank must never read as a "no".
+  const screenOpen = (ans) => VERDA_SEED.screeningTriggers.map(t => t.id).filter(id => !["yes", "no"].includes(screenFact(ans, id)));
+
   function renderScreening(main) {
     const S = VERDA_SEED;
     const ans = screeningState();
-    let step = 0;
+    const sectorOf = () => S.screeningSectors.find(x => x.id === ans.sector);
+    const sizeSpec = () => { const s = sectorOf(); return s ? S.screeningScaleBands[s.scale] : null; };
+    let ai = null, busy = null;          // who answers typed questions; the message being answered
 
     main.appendChild(h(`
       <section>
         <div class="page-header">
           <div class="page-header-text">
             <h1>${T().screening}</h1>
-            <p class="muted">Free, and no account needed. Answer a few questions about what you are planning and where, and Verda
-              tells you which environmental submission your project needs, why, and who is registered to do it.</p>
+            <p class="muted">Tell Verda what you want to build. It works out which environmental study you need, and why. Free, no account needed.</p>
           </div>
         </div>
-        <div class="card notice-card">
-          <h4>What this is, and what it is not</h4>
-          <p class="small">This is a published decision tree over the screening schedules of ${S.countries.length} countries — every answer that changes the outcome is reported back to you with the reason. It is
-          <strong>not a determination and not legal advice</strong>. Only the regulator screens a project, and the schedules are amended often. Use this to know what you are walking into, then confirm it.</p>
+        <div class="screen-grid">
+          <div class="card" id="scr-chat"></div>
+          <div class="card" id="scr-known"></div>
         </div>
-        <div id="scr-panel"></div>
+        <div class="card" id="scr-body" tabindex="-1" hidden></div>
+        <p class="small muted">Only the regulator decides, and its lists change. Use this to know what to expect, then confirm it. It is not legal advice.</p>
       </section>`));
+    const chat = main.querySelector("#scr-chat"), known = main.querySelector("#scr-known"), result = main.querySelector("#scr-body");
 
-    const panel = main.querySelector("#scr-panel");
-    const STEPS = ["What you are planning", "How big", "Where it is", "Pictures and maps", "Your result"];
-
-    function progress() {
-      return `<div class="card" style="padding:14px 18px">
-        <div class="wf-bar"><span style="width:${Math.round((step / (STEPS.length - 1)) * 100)}%"></span></div>
-        <p class="small muted" style="margin:6px 0 0">Step <span class="mono">${step + 1}</span> of <span class="mono">${STEPS.length}</span> — ${esc(STEPS[step])}</p>
-      </div>`;
+    /* ---- the facts ---- */
+    function setFact(id, answer, quote, check) {
+      ["triggers", "no", "unsure"].forEach(k => { ans[k] = ans[k].filter(x => x !== id); });
+      const into = { yes: "triggers", no: "no", unsure: "unsure" }[answer];
+      if (into) ans[into].push(id);
+      delete ans.said[id];
+      if (quote || check) ans.said[id] = { quote: quote || "", check: !!check };
     }
-    const navBtns = (backOk, nextLabel, nextId) => `
-      <div class="modal-actions" style="justify-content:space-between">
-        <button class="btn btn-ghost" id="scr-back" ${backOk ? "" : "disabled"}>Back</button>
-        <button class="btn btn-primary" id="${nextId || "scr-next"}">${esc(nextLabel || "Continue")}</button>
-      </div>`;
+    function setSector(id) {
+      if (id === ans.sector) return;
+      ans.sector = id; ans.scale = ""; ans.sizeUnsure = false; delete ans.said.size;
+    }
+    function setSize(value) { ans.sizeUnsure = value === "unsure"; ans.scale = value === "unsure" ? "" : value; delete ans.said.size; }
+    function setCountry(id) { if (id === state.country) return; state.country = id; const top = document.getElementById("country-select"); if (top) top.value = id; }
 
-    function draw() {
-      panel.innerHTML = progress() + `<div class="card" id="scr-body"></div>`;
-      const body = panel.querySelector("#scr-body");
-      [stepSector, stepScale, stepWhere, stepEvidence, stepResult][step](body);
-      const back = panel.querySelector("#scr-back");
-      if (back) back.addEventListener("click", () => { step = Math.max(0, step - 1); draw(); });
-      const next = panel.querySelector("#scr-next");
-      if (next) next.addEventListener("click", () => { if (validate()) { step = Math.min(STEPS.length - 1, step + 1); save(); draw(); } });
+    // The next thing worth asking, or null when everything has an answer.
+    function next() {
+      if (!ans.sector) return { kind: "sector", text: "What are you planning to build or run?" };
+      if (sizeSpec() && ans.scale === "" && !ans.sizeUnsure) return { kind: "size", text: `${sizeSpec().label} A guess is fine.` };
+      for (const [text, ids] of SCREEN_ASKS) {
+        const open = ids.filter(id => !screenFact(ans, id));
+        if (open.length) return { kind: "facts", text, ids: open };
+      }
+      return null;
+    }
+    const outcome = () => screeningOutcome(ans, state.country);
+    const studyOf = (out) => out.tier === "esia" ? out.framework.upper : out.tier === "brief" ? out.framework.lower : null;
+    const nameOf = (out) => studyOf(out) ? studyOf(out).name : "No environmental study";
+
+    const tell = (text) => ans.talk.push({ who: "verda", text });
+    /* After any change: say the result once it is reached, and again if it moves. */
+    function settle() {
+      const out = outcome();
+      if (!next() && out && ans.told !== `${state.country}:${out.tier}`) {
+        const open = screenOpen(ans).length;
+        tell(`${ans.told ? "That changes the result" : "Your result"}: ${nameOf(out)}. ${out.framework.authority} decides.${open && out.tier !== "esia" ? " Some things are not certain yet, and they could raise it." : ""} The reasons are below.`);
+        ans.told = `${state.country}:${out.tier}`;
+        ans.shown = true;
+      }
+      ans.talk = ans.talk.slice(-60);
+      save(); draw();
+    }
+    // Tapped answers go straight in: they are exact already, so no AI is asked.
+    function tapped(ask, text) { tell(ask.text); ans.talk.push({ who: "you", text }); settle(); focusNext(); }
+    function focusNext() {
+      const el = chat.querySelector("[data-next] legend, [data-next] h3") || chat.querySelector("#scr-say");
+      if (el) { if (el.id !== "scr-say") el.tabIndex = -1; el.focus({ preventScroll: true }); el.scrollIntoView({ block: "nearest" }); }
     }
 
-    function validate() {
-      if (step === 0 && !ans.sector) { alert("Pick what you are planning — the whole screening follows from it."); return false; }
-      return true;
+    /* ---- a typed message ---- */
+    async function send(message) {
+      const ask = next(), out = ans.shown ? outcome() : null, before = ans.talk.slice(-6).map(t => ({ who: t.who === "you" ? "User" : "Verda", text: t.text }));
+      ans.talk.push({ who: "you", text: message });
+      const mine = busy = new AbortController();
+      save(); draw();
+      try {
+        const got = await assistant().screen({
+          message, history: before, country: state.country, sector: ans.sector, size: ans.sizeUnsure ? "not sure" : ans.scale ? `${ans.scale} ${sizeSpec() ? sizeSpec().unit : ""}` : "",
+          facts: Object.fromEntries(S.screeningTriggers.map(t => [t.id, screenFact(ans, t.id)]).filter(x => x[1])), asked: ask && ask.ids || [],
+          result: out ? `${nameOf(out)}, decided by ${out.framework.authority}. Basis: ${studyOf(out) ? studyOf(out).basis : "nothing reported puts it on the list"}. Reasons: ${out.reasons.map(r => `${r.what}: ${r.why}`).join(" ")}` : ""
+        }, mine.signal);
+        if (mine.signal.aborted) return;
+        if (got.country) setCountry(got.country);
+        if (got.sector) setSector(got.sector);
+        if (got.size && sizeSpec()) { setSize(got.size.value); if (got.size.value !== "unsure") ans.said.size = { quote: got.size.quote, check: !got.size.heard }; }
+        // An answer the person already gave is only replaced by their own words.
+        got.facts.forEach(f => { if (f.heard || !screenFact(ans, f.id)) setFact(f.id, f.answer, f.quote, !f.heard); });
+        if (got.name && !ans.projectName) ans.projectName = got.name;
+        tell(got.reply || "Thank you. I have noted that.");
+      } catch (err) {
+        if (mine.signal.aborted) return;
+        tell(`${err.message} You can carry on by tapping the answers below.`);
+      } finally { if (busy === mine) busy = null; }
+      if (chat.isConnected) { settle(); focusNext(); } else save();
     }
 
-    /* ---- 1. sector ---- */
-    function stepSector(body) {
-      const groups = [...new Set(S.screeningSectors.map(x => x.group))];
-      body.innerHTML = `
-        <h3>What are you planning to build or operate?</h3>
-        <p class="muted small">Pick the closest match. If two fit, pick the one with the larger footprint — screening works on the whole project, not its smallest part.</p>
-        <label>Project name (optional, used on the note you can download)
-          <input id="scr-name" value="${esc(ans.projectName || "")}" placeholder="e.g. Warehouse at plot 14" /></label>
-        <label>Country — the schedule that applies
-          <select id="scr-country">${S.countries.map(c =>
-            `<option value="${esc(c.id)}" ${c.id === state.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-        ${groups.map(g => `
-          <h5 style="margin:18px 0 6px;font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:5px">${esc(g)}</h5>
-          <div class="sector-chips">
-            ${S.screeningSectors.filter(x => x.group === g).map(x => `
-              <button class="sector-chip${ans.sector === x.id ? " seg-filled" : ""}" data-sector="${esc(x.id)}">${esc(x.label)}</button>`).join("")}
-          </div>`).join("")}
-        ${navBtns(false)}`;
-      body.querySelectorAll("[data-sector]").forEach(b => b.addEventListener("click", () => {
-        ans.sector = b.dataset.sector; ans.scale = ""; save(); draw();
-      }));
-      body.querySelector("#scr-name").addEventListener("input", e => { ans.projectName = e.target.value; });
-      body.querySelector("#scr-country").addEventListener("change", e => {
-        state.country = e.target.value; save(); renderTopbar(); draw();
+    /* ---- drawing ---- */
+    function draw() { drawChat(); drawKnown(); drawResult(); }
+
+    function drawChat() {
+      const ask = busy ? null : next(), typing = ai && ai !== "none", typed = chat.querySelector("#scr-say"), draft = typed ? typed.value : "";
+      const start = !ans.talk.length;
+      chat.innerHTML = `
+        <div class="screen-head"><h2>${start ? "What do you want to build?" : "Your project"}</h2>
+          <label class="screen-country">Country <select id="scr-country">${S.countries.map(c => `<option value="${esc(c.id)}" ${c.id === state.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label></div>
+        <div class="chat-log" role="log" aria-live="polite">
+          ${ans.talk.map(t => `<div class="say say-${t.who === "you" ? "you" : "verda"}"><p>${esc(t.text)}</p></div>`).join("")}
+          ${busy ? `<div class="say say-verda"><p>Thinking <button class="btn btn-ghost btn-sm" data-stop>Stop</button></p></div>` : ""}
+        </div>
+        ${start && typing ? `<p>Say it in your own words, in any language: what, how big, where, and what is around it.</p>` : ""}
+        ${start && typing ? "" : ask ? asking(ask) : ""}
+        ${typing ? `<form class="chat-form"><label class="sr-only" for="scr-say">Your message</label>
+          <textarea id="scr-say" rows="${start ? 3 : 2}" maxlength="2000" placeholder="${start ? "For example: " + esc(SCREEN_TRIES[0]) : ask ? "Or answer in your own words, or ask a question" : "Ask about your result, or correct something"}"></textarea>
+          <button class="btn btn-primary" ${busy ? "disabled" : ""}>Send</button></form>
+          ${start ? `<div class="chips" style="margin-top:12px">${SCREEN_TRIES.map(x => `<button class="btn btn-sm" data-try>${esc(x)}</button>`).join("")}</div>
+            <div class="modal-actions"><button class="btn btn-ghost" data-tap>I would rather tap answers</button></div>` : ""}
+          <p class="muted small">What you type goes to Claude, the AI made by Anthropic${ai === "page" ? ", on your own Claude account" : ""}. Leave out names and phone numbers. AI can be wrong, so check what it understood.</p>`
+        : ai ? `<p class="muted small">The AI is not connected, so tap the answers. The result is worked out the same way.</p>` : ""}
+        ${start ? "" : `<div class="modal-actions">${ask && ans.sector && !ans.shown ? `<button class="btn" data-now>Show the result so far</button>` : ""}<button class="btn btn-ghost" id="scr-restart">Start again</button></div>`}`;
+
+      const say = chat.querySelector("#scr-say"), form = chat.querySelector(".chat-form");
+      chat.querySelector("#scr-country").addEventListener("change", e => { setCountry(e.target.value); settle(); });
+      if (form) {
+        say.value = draft;
+        say.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+        form.addEventListener("submit", e => { e.preventDefault(); const m = say.value.trim(); if (!m || busy) return; say.value = ""; send(m); });
+      }
+      chat.querySelectorAll("[data-try]").forEach(b => b.addEventListener("click", () => { say.value = b.textContent; say.focus(); }));
+      const on = (q, fn) => { const el = chat.querySelector(q); if (el) el.addEventListener("click", fn); };
+      on("[data-tap]", () => { tell("Good. Tap the answers, and Verda does the rest."); settle(); focusNext(); });
+      on("[data-stop]", () => { busy.abort(); busy = null; tell("Stopped."); settle(); });
+      on("[data-now]", () => { ans.shown = true; save(); draw(); result.focus(); });
+      on("#scr-restart", () => {
+        if (!confirm("Clear this project and start again?")) return;
+        if (busy) busy.abort();
+        busy = null;
+        Object.keys(ans).forEach(k => delete ans[k]);
+        screeningState(); save(); draw();
+        const first = chat.querySelector("#scr-say"); if (first) first.focus();
       });
+      wireAsking(ask);
+      const last = chat.querySelector(".chat-log").lastElementChild;
+      if (last) { const log = chat.querySelector(".chat-log"); log.scrollTop = log.scrollHeight; }
     }
 
-    /* ---- 2. scale ---- */
-    function stepScale(body) {
-      const sector = S.screeningSectors.find(x => x.id === ans.sector);
-      const spec = S.screeningScaleBands[sector.scale];
-      body.innerHTML = spec ? `
-        <h3>${esc(spec.label)}</h3>
-        <p class="muted small">An estimate is fine at this stage. Screening is about the order of magnitude, not the survey.</p>
-        <label>${esc(spec.label)} <span class="muted">(${esc(spec.unit)})</span>
-          <input id="scr-scale" type="number" step="any" min="0" value="${esc(ans.scale || "")}" placeholder="enter a number" /></label>
-        <p class="small muted" id="scr-scale-hint"></p>
-        ${sector.note ? `<div class="guide-box"><p>${esc(sector.note)}</p></div>` : ""}
-        ${navBtns(true)}` : `
-        <h3>Scale does not decide this one</h3>
-        <p>A ${esc(sector.label.toLowerCase())} is screened on what it does and where it is rather than how big it is, so there is no size question here.</p>
-        ${navBtns(true)}`;
-      const inp = body.querySelector("#scr-scale");
-      if (inp) {
-        const hint = body.querySelector("#scr-scale-hint");
-        const upd = () => {
-          ans.scale = inp.value;
-          const v = Number(inp.value);
-          if (inp.value === "") { hint.textContent = ""; return; }
-          if (v < 0) { hint.innerHTML = `<span class="calc-invalid">A size cannot be negative.</span>`; return; }
-          const band = scaleBandFor(sector, v);
-          hint.textContent = band
-            ? (band.tier === "esia" ? "At this scale, expect the upper tier on size alone."
-              : band.tier === "brief" ? "At this scale, size alone points at the lower tier."
-              : "At this scale, size alone does not trigger a study — where it is may still.")
-            : "";
+    function asking(ask) {
+      if (ask.kind === "sector") return `<div class="screen-ask" data-next><h3>${esc(ask.text)}</h3>
+        <div class="sector-chips">${S.screeningSectors.map(x => `<button class="sector-chip" data-sector="${esc(x.id)}">${esc(x.label)}</button>`).join("")}</div></div>`;
+      if (ask.kind === "size") return `<form class="screen-ask" data-next data-size><h3>${esc(ask.text)}</h3>
+        <div class="screen-size"><label>Size in ${esc(sizeSpec().unit)}<input id="scr-scale" type="number" step="any" min="0" inputmode="decimal" required /></label>
+        <button class="btn btn-primary">Next</button><button type="button" class="btn" data-dunno>I do not know</button></div></form>`;
+      return `<form class="screen-ask" data-next data-facts><fieldset><legend>${esc(ask.text)}</legend>
+        ${ask.ids.map(id => `<label class="screen-tick"><input type="checkbox" value="${esc(id)}" /> <span>${esc(screenLabel(id))}</span></label>`).join("")}</fieldset>
+        <div class="screen-size"><button class="btn btn-primary">None of these</button><button type="button" class="btn" data-dunno>I am not sure</button></div></form>`;
+    }
+    function wireAsking(ask) {
+      const box = chat.querySelector("[data-next]");
+      if (!box || !ask) return;
+      box.querySelectorAll("[data-sector]").forEach(b => b.addEventListener("click", () => { setSector(b.dataset.sector); tapped(ask, b.textContent); }));
+      if (ask.kind === "size") {
+        box.addEventListener("submit", e => { e.preventDefault(); const v = Number(box.querySelector("#scr-scale").value); if (!(v > 0)) return alert("Enter a size above zero, or press \"I do not know\"."); setSize(String(v)); tapped(ask, `${fmtNum(v)} ${sizeSpec().unit}`); });
+        box.querySelector("[data-dunno]").addEventListener("click", () => { setSize("unsure"); tapped(ask, "I do not know the size."); });
+      }
+      if (ask.kind === "facts") {
+        const ticks = [...box.querySelectorAll("input")], go = box.querySelector(".btn-primary"), dunno = box.querySelector("[data-dunno]"), low = (id) => screenLabel(id).replace(/^./, c => c.toLowerCase());
+        // The buttons always say what the boxes left empty will be taken to mean.
+        box.addEventListener("change", () => { const some = ticks.some(t => t.checked); go.textContent = some ? "Only what I ticked" : "None of these"; dunno.textContent = some ? "Not sure about the rest" : "I am not sure"; });
+        const answer = (rest) => {
+          const yes = ticks.filter(t => t.checked).map(t => t.value);
+          ask.ids.forEach(id => setFact(id, yes.includes(id) ? "yes" : rest));
+          tapped(ask, yes.length ? `Yes: ${yes.map(low).join("; ")}.${yes.length < ask.ids.length ? (rest === "no" ? " Not the others." : " Not sure about the others.") : ""}` : rest === "no" ? "None of these." : "I am not sure about these.");
         };
-        inp.addEventListener("input", upd); upd();
+        box.addEventListener("submit", e => { e.preventDefault(); answer("no"); });
+        dunno.addEventListener("click", () => answer("unsure"));
       }
     }
 
-    /* ---- 3. where ---- */
-    function stepWhere(body) {
-      body.innerHTML = `
-        <h3>Where is it, and what is around it?</h3>
-        <p class="muted small">This is the part that changes the answer most often. A small project in a wetland is screened harder than a large one on bare ground.</p>
-        <div class="form-row">
-          <label>Latitude<input id="scr-lat" class="coord-cell mono" value="${esc(ans.coords ? ans.coords.lat : "")}" placeholder="0.3476" /></label>
-          <label>Longitude<input id="scr-lng" class="coord-cell mono" value="${esc(ans.coords ? ans.coords.lng : "")}" placeholder="32.5825" /></label>
-          <button class="btn" id="scr-pick" style="flex:0 0 auto;align-self:flex-end">${icon("maps")}Pick on a map</button>
-        </div>
-        <p class="small muted">Coordinates are optional, and they stay in this browser. They are used to put a location on the note you download.</p>
-        <h5 style="margin:20px 0 6px;font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:5px">Tick everything that is true</h5>
-        <ul class="checklist">
-          ${S.screeningTriggers.map(t => `
-            <li><label><input type="checkbox" data-trig="${esc(t.id)}" ${ans.triggers.includes(t.id) ? "checked" : ""} /> ${esc(t.label)}</label></li>`).join("")}
-        </ul>
-        <label>Anything else worth noting (optional)
-          <textarea id="scr-notes" placeholder="Existing use of the land, anything unusual nearby, how long the works will run...">${esc(ans.notes || "")}</textarea></label>
-        ${navBtns(true)}`;
-      body.querySelectorAll("[data-trig]").forEach(cb => cb.addEventListener("change", () => {
-        const id = cb.dataset.trig;
-        ans.triggers = cb.checked ? [...new Set([...ans.triggers, id])] : ans.triggers.filter(x => x !== id);
-        save();
-      }));
-      const lat = body.querySelector("#scr-lat"), lng = body.querySelector("#scr-lng");
-      const setCoords = () => {
-        const a = parseFloat(lat.value), b = parseFloat(lng.value);
-        ans.coords = (Number.isFinite(a) && Number.isFinite(b)) ? { lat: a, lng: b } : null;
-      };
-      lat.addEventListener("input", setCoords); lng.addEventListener("input", setCoords);
-      body.querySelector("#scr-notes").addEventListener("input", e => { ans.notes = e.target.value; });
-      body.querySelector("#scr-pick").addEventListener("click", () => openCoordPicker((la, ln) => {
-        lat.value = la; lng.value = ln; setCoords(); save();
-      }));
+    /* What Verda has understood, all of it correctable. */
+    function drawKnown() {
+      const out = outcome(), spec = sizeSpec(), wasOpen = known.querySelector("[data-facts-list]"), n = S.screeningTriggers.length - S.screeningTriggers.filter(t => !screenFact(ans, t.id)).length;
+      const words = (k) => { const s = ans.said[k]; return s ? `<small class="${s.check ? "screen-check" : "muted"}">${s.check ? "Please check this one. The AI understood it, but it is not in your words." : s.quote ? `You said: “${esc(s.quote)}”` : ""}</small>` : ""; };
+      const doubt = Object.values(ans.said).some(s => s.check);
+      known.innerHTML = `<h2>What Verda understood</h2>
+        ${out ? `<p>${statusBadge(ans.shown && !next() ? "Result" : "So far", TIER_COPY[out.tier].badge)} <strong>${esc(nameOf(out))}</strong></p>` : `<p class="muted">This fills in as you talk. You can correct anything.</p>`}
+        <label>Project type<select id="k-sector"><option value="">Not said yet</option>${S.screeningSectors.map(x => `<option value="${esc(x.id)}" ${x.id === ans.sector ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
+        ${spec ? `<label>Size in ${esc(spec.unit)}<input id="k-size" type="number" step="any" min="0" value="${esc(ans.scale)}" placeholder="${ans.sizeUnsure ? "Not known" : "Not said yet"}" /></label>${words("size")}` : ""}
+        <details data-facts-list ${(wasOpen ? wasOpen.open : false) || doubt ? "open" : ""}><summary>The site: ${n} of ${S.screeningTriggers.length} answered</summary>
+          <ul class="screen-facts">${S.screeningTriggers.map(t => { const v = screenFact(ans, t.id); return `<li><label><span>${esc(t.label)}</span>
+            <select data-fact="${esc(t.id)}">${[["", "Not said"], ["yes", "Yes"], ["no", "No"], ["unsure", "Not sure"]].map(([a, l]) => `<option value="${a}" ${a === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>${words(t.id)}</li>`; }).join("")}</ul></details>
+        <details data-extra><summary>Add pictures or a map point (optional)</summary><div data-evidence></div></details>`;
+      const shift = () => { if (!ans.talk.length) tell("Noted."); settle(); };
+      known.querySelector("#k-sector").addEventListener("change", e => { setSector(e.target.value); shift(); });
+      const size = known.querySelector("#k-size");
+      if (size) size.addEventListener("change", () => { const v = Number(size.value); setSize(v > 0 ? String(v) : ""); shift(); });
+      known.querySelectorAll("[data-fact]").forEach(s => s.addEventListener("change", () => { const id = s.dataset.fact; setFact(id, s.value); shift(); const again = known.querySelector(`[data-fact="${id}"]`); if (again) again.focus(); }));
+      const extra = known.querySelector("[data-extra]");
+      extra.open = !!drawKnown.extra;
+      extra.addEventListener("toggle", () => { drawKnown.extra = extra.open; });
+      evidence(extra.querySelector("[data-evidence]"));
     }
 
-    /* ---- 4. evidence ---- */
-    function stepEvidence(body) {
+    function evidence(body) {
       body.innerHTML = `
-        <h3>Add pictures or a map of the area</h3>
-        <p class="muted small">Optional, and they never leave this browser — they are downscaled here and stored locally. A photograph of the site and a sketch of the boundary are what a practitioner asks for first.</p>
-        <div class="dropzone" id="scr-drop" tabindex="0">
-          <p><strong>Drop photographs or a map here</strong> — or click to choose files</p>
-          <p class="muted">JPG or PNG. Site photographs, a screenshot of the plot on a map, a survey sketch.</p>
+        <p class="muted small">These stay on this device and are not sent to the AI. They go on the note you can download.</p>
+        <label>Project name<input id="scr-name" value="${esc(ans.projectName || "")}" /></label>
+        <div class="form-row">
+          <label>Latitude<input id="scr-lat" class="mono" value="${esc(ans.coords ? ans.coords.lat : "")}" /></label>
+          <label>Longitude<input id="scr-lng" class="mono" value="${esc(ans.coords ? ans.coords.lng : "")}" /></label>
         </div>
+        <button class="btn btn-sm" id="scr-pick">${icon("maps")}Pick on a map</button>
+        <div class="dropzone" id="scr-drop" tabindex="0" role="button" style="margin-top:12px"><p><strong>Add photographs or a map</strong></p></div>
         <input type="file" id="scr-file" accept="image/*" multiple hidden />
-        <div class="photo-grid" id="scr-photos"></div>
-        ${navBtns(true, "See the result")}`;
-      const grid = body.querySelector("#scr-photos");
+        <div class="photo-grid" id="scr-photos"></div>`;
+      const q = (s) => body.querySelector(s), grid = q("#scr-photos"), lat = q("#scr-lat"), lng = q("#scr-lng"), drop = q("#scr-drop"), file = q("#scr-file");
       const paint = () => {
         grid.innerHTML = ans.photos.map((ph, i) => `
-          <figure class="photo-card"><img src="${ph.src}" alt="${esc(ph.caption || "Site photograph")}" />
-            <input class="photo-caption" data-cap="${i}" value="${esc(ph.caption || "")}" placeholder="What this shows" />
-            <button class="btn btn-ghost btn-sm" data-rm="${i}" style="margin-top:6px">Remove</button></figure>`).join("")
-          || `<p class="muted small">No pictures added.</p>`;
-        grid.querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", () => {
-          ans.photos.splice(Number(b.dataset.rm), 1); save(); paint();
-        }));
-        grid.querySelectorAll("[data-cap]").forEach(inp => inp.addEventListener("input", () => {
-          ans.photos[Number(inp.dataset.cap)].caption = inp.value; save();
-        }));
+          <figure class="photo-card"><img src="${esc(ph.src)}" alt="${esc(ph.caption || "Site photograph")}" />
+            <input class="photo-caption" data-cap="${i}" value="${esc(ph.caption || "")}" placeholder="What this shows" aria-label="What this shows" />
+            <button class="btn btn-ghost btn-sm" data-rm="${i}" style="margin-top:6px">Remove</button></figure>`).join("");
+        grid.querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", () => { ans.photos.splice(Number(b.dataset.rm), 1); save(); paint(); }));
+        grid.querySelectorAll("[data-cap]").forEach(inp => inp.addEventListener("input", () => { ans.photos[Number(inp.dataset.cap)].caption = inp.value; save(); }));
       };
       const take = async (files) => {
         for (const f of [...files].slice(0, 8 - ans.photos.length)) {
@@ -6174,7 +6239,14 @@
         }
         save(); paint();
       };
-      const drop = body.querySelector("#scr-drop"), file = body.querySelector("#scr-file");
+      const setCoords = () => {
+        const a = parseFloat(lat.value), b = parseFloat(lng.value);
+        ans.coords = (Math.abs(a) <= 90 && Math.abs(b) <= 180) ? { lat: a, lng: b } : null;
+        save();
+      };
+      q("#scr-name").addEventListener("input", e => { ans.projectName = e.target.value; save(); });
+      lat.addEventListener("input", setCoords); lng.addEventListener("input", setCoords);
+      q("#scr-pick").addEventListener("click", () => openCoordPicker((la, ln) => { lat.value = la; lng.value = ln; setCoords(); }));
       drop.addEventListener("click", () => file.click());
       drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } });
       file.addEventListener("change", e => take(e.target.files));
@@ -6184,13 +6256,14 @@
       paint();
     }
 
-    /* ---- 5. result ---- */
-    function stepResult(body) {
-      const out = screeningOutcome(ans, state.country);
-      if (!out) { body.innerHTML = `<p class="muted">Pick a sector first.</p>${navBtns(true)}`; return; }
+    /* ---- the result ---- */
+    function drawResult() {
+      const body = result, out = outcome();
+      body.hidden = !(out && ans.shown);
+      if (body.hidden) { body.innerHTML = ""; return; }
       const copy = TIER_COPY[out.tier];
       const study = out.tier === "esia" ? out.framework.upper : out.tier === "brief" ? out.framework.lower : null;
-      const matches = monitorsFor(out);
+      const matches = monitorsFor(out), open = screenOpen(ans), sizeOpen = sizeSpec() && ans.scale === "";
 
       body.innerHTML = `
         <div style="display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap">
@@ -6200,6 +6273,9 @@
             <p>${esc(copy.lead)}</p>
           </div>
         </div>
+
+        ${(open.length || sizeOpen) ? `<div class="clash"><h4>Not certain yet</h4><p>${out.tier === "esia" ? "These would not lower the result, but they can add permits." : "Any of these could raise the result. Find out before you rely on it."}</p>
+          <ul>${sizeOpen ? "<li>How big it is</li>" : ""}${open.map(id => `<li>${esc(screenLabel(id))}</li>`).join("")}</ul></div>` : ""}
 
         ${study ? `<div class="calc-result"><span class="calc-name"><strong>${esc(out.framework.authority)}</strong> decides this. Basis: ${esc(study.basis)}</span></div>` : ""}
 
@@ -6236,19 +6312,9 @@
           <p class="small muted" id="scr-send-msg"></p>
         </div>` : ""}
 
-        <div class="modal-actions" style="justify-content:space-between;margin-top:20px">
-          <button class="btn btn-ghost" id="scr-back">Back</button>
-          <span>
-            <button class="btn" id="scr-restart">Start again</button>
-            <button class="btn btn-primary" id="scr-dl">${icon("download")}Download this screening note</button>
-          </span>
-        </div>
+        <div class="modal-actions" style="margin-top:20px"><button class="btn btn-primary" id="scr-dl">${icon("download")}Download this screening note</button></div>
         <p class="small muted" style="margin-top:14px">This note records what you told Verda and what the decision tree made of it. It is a starting position for a conversation with ${esc(out.framework.authority)} or a registered practitioner — it is not a screening decision, and it does not bind anyone.</p>`;
 
-      body.querySelector("#scr-restart").addEventListener("click", () => {
-        state.screening = { sector: "", scale: "", triggers: [], photos: [], coords: null, projectName: "", notes: "" };
-        save(); step = 0; draw();
-      });
       body.querySelector("#scr-dl").addEventListener("click", () => downloadText(
         `Screening-note-${(ans.projectName || "project").replace(/[^\w]+/g, "_")}.txt`, screeningNote(ans, out)));
 
@@ -6267,7 +6333,7 @@
             await api().screenings.submit({
               country: state.country, sector: ans.sector, scale: ans.scale,
               triggers: ans.triggers, outcomeTier: out.tier,
-              outcome: { label: TIER_COPY[out.tier].label, reasons: out.reasons, flags: out.flags },
+              outcome: { label: TIER_COPY[out.tier].head, reasons: out.reasons, flags: out.flags },
               projectName: body.querySelector("#scr-proj").value.trim() || null,
               contactEmail: email,
               lat: ans.coords ? ans.coords.lat : null, lng: ans.coords ? ans.coords.lng : null
@@ -6285,6 +6351,7 @@
     }
 
     draw();
+    assistant().screenBy().then(kind => { ai = kind; if (chat.isConnected && !busy) drawChat(); });
   }
 
   function screeningNote(ans, out) {
@@ -6314,6 +6381,10 @@
       L.push("OTHER CONSENTS FLAGGED");
       out.flags.forEach(f => L.push(`  • ${f}`));
     }
+    const open = screenOpen(ans).map(screenLabel);
+    if (open.length) { L.push(""); L.push("NOT CERTAIN YET (could change the outcome)"); open.forEach(x => L.push(`  • ${x}`)); }
+    const said = ans.talk.filter(t => t.who === "you").map(t => t.text);
+    if (said.length) { L.push(""); L.push("WHAT THE APPLICANT SAID"); said.forEach(x => L.push(`  - ${x.replace(/\s+/g, " ")}`)); }
     if (ans.notes) { L.push(""); L.push("NOTES FROM THE APPLICANT"); L.push(`  ${ans.notes}`); }
     if (ans.photos.length) {
       L.push("");

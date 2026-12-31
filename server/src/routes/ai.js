@@ -46,7 +46,7 @@ export const setAiClient = (c) => { client = c; };
 /* ---- the assistant ---- */
 const Tasks = globalThis.VerdaTasks;
 export const TASKS = ["read", "audit", "report", "ask"];
-const EFFORT = { read: "medium", audit: "high", report: "medium", ask: "low" };
+const EFFORT = { read: "medium", audit: "high", report: "medium", ask: "low", screen: "low" };
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_FILES = 20;
 const MAX_FILE_CHARS = 28_000_000;     // base64, about 20 MB of file
@@ -99,6 +99,29 @@ export default async function aiRoutes(app) {
       .then((body) => out.end(JSON.stringify(body)))
       .finally(() => { clearInterval(beat); inFlight.delete(req.orgId); });
     return reply.type("application/json").send(out);
+  });
+
+  /* The free project check. No account, so: text only, a short answer, one
+     message at a time from an address, and a daily allowance of its own. The
+     question is built here from fixed lists; what the visitor wrote is not kept. */
+  app.get("/api/screenings/ask", async () => ({ ready: !!config.anthropicKey }));
+  app.post("/api/screenings/ask", { bodyLimit: 32 * 1024 }, async (req, reply) => {
+    if (!config.anthropicKey) return reply.code(503).send({ error: "The AI is not switched on for this server yet." });
+    const payload = Tasks.screenPayload(req.body && req.body.payload);
+    if (!payload.message) return reply.code(400).send({ error: "Write a message first." });
+    const slot = `ip:${req.ip}`;
+    if (inFlight.has(slot)) return reply.code(429).send({ error: "Verda is still answering your last message." });
+    inFlight.add(slot);
+    try {
+      const used = await repo.screeningUse(req.ip);
+      if (used.mine >= config.aiScreeningPerDay || used.all >= config.aiScreeningDailyLimit)
+        return reply.code(429).send({ error: "The free AI is full for today." });
+      await repo.audit({ action: "screening.start", entity: "screening", ip: req.ip });
+      return await runTask({ req, task: "screen", prompt: Tasks.build("screen", payload), files: [], maxTokens: 6000 });
+    } catch (err) {
+      const f = failure(err, req);
+      return reply.code(f.status).send({ error: f.error });
+    } finally { inFlight.delete(slot); }
   });
 
   app.post("/api/orgs/:orgId/ai/draft", { preHandler: requireRole("member") }, async (req, reply) => {
@@ -247,10 +270,10 @@ function checkFiles(task, files) {
 
 class TaskError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-async function runTask({ req, task, prompt, files }) {
+async function runTask({ req, task, prompt, files, maxTokens = 64000 }) {
   const response = await getClient().beta.messages.stream({
     model: config.aiModel,
-    max_tokens: 64000,
+    max_tokens: maxTokens,
     output_config: { effort: EFFORT[task], format: { type: "json_schema", schema: prompt.schema } },
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -261,7 +284,7 @@ async function runTask({ req, task, prompt, files }) {
     ] }]
   }).finalMessage();
 
-  await repo.audit({ orgId: req.orgId, userId: req.user.id, action: `ai.${task}`, entity: "assistant", entityId: task,
+  await repo.audit({ orgId: req.orgId, userId: req.user?.id, action: `ai.${task}`, entity: "assistant", entityId: task,
     detail: { model: response.model, stop: response.stop_reason, files: files.length,
       input_tokens: response.usage?.input_tokens, output_tokens: response.usage?.output_tokens }, ip: req.ip });
 

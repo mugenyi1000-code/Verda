@@ -41,6 +41,10 @@ function VerdaAssistant(ctx) {
       } catch (err) { return { key, kind: "none", why: "The server is not answering, so the AI cannot be reached right now." }; }
     }
     if (ctx.api() && ctx.api().isEnabled()) return { key, kind: "none", join: true, why: "The AI needs a free account, so your work is saved and safe." };
+    return pageClaude(key);
+  }
+  async function pageClaude(key) {
+    const none = (why) => (known = { key, kind: "none", why });
     try {
       const sample = window.claude && window.claude.use ? await window.claude.use("sample") : null;
       if (!sample) return none("No AI is connected here. It works once Verda is on its server, or on your private Claude page.");
@@ -67,22 +71,38 @@ function VerdaAssistant(ctx) {
   async function ask(task, payload, files, signal) {
     const c = await connection(true);
     if (c.kind === "none") throw new Error(c.why);
-    if (c.kind === "page") {
-      try {
-        const opts = { signal, cache: false };
-        if (files && files.length) opts.images = files.map(f => f.blob);
-        return await c.sample.json(Tasks.buildText(task, payload), opts);
-      } catch (e) {
-        if (signal && signal.aborted) throw new Stopped();
-        throw new Error(PAGE_ERRORS[e && e.code] || "Claude did not answer. Try again.");
-      }
-    }
+    if (c.kind === "page") return askPage(c.sample, task, payload, files, signal);
     const body = { payload, files: await Promise.all((files || []).map(async f => ({ type: f.type, data: await base64(f.blob) }))) };
     if (signal && signal.aborted) throw new Stopped();
     const res = await ctx.api().ai.task(st().org.id, task, body);
     // The server cannot be called back once it has started; the answer is simply dropped.
     if (signal && signal.aborted) throw new Stopped();
     return res.result;
+  }
+  async function askPage(sample, task, payload, files, signal) {
+    try {
+      const opts = { signal, cache: false };
+      if (files && files.length) opts.images = files.map(f => f.blob);
+      return await sample.json(Tasks.buildText(task, payload), opts);
+    } catch (e) {
+      if (signal && signal.aborted) throw new Stopped();
+      throw new Error(PAGE_ERRORS[e && e.code] || "Claude did not answer. Try again.");
+    }
+  }
+
+  /* The free project check: the server's open route where there is a server,
+     otherwise the reader's own Claude account. No sign-in either way. */
+  const served = () => ctx.api() && ctx.api().isEnabled();
+  async function screenBy() {
+    if (!served()) return (await pageClaude("page")).kind;
+    try { return (await ctx.api().screenings.ready()).ready ? "server" : "none"; } catch (e) { return "none"; }
+  }
+  async function screen(payload, signal) {
+    let answer;
+    if (served()) answer = (await ctx.api().screenings.ask(payload)).result;
+    else { const c = await pageClaude("page"); if (c.kind === "none") throw new Error(c.why); answer = await askPage(c.sample, "screen", payload, null, signal); }
+    if (signal && signal.aborted) throw new Stopped();
+    return Tasks.cleanScreen(answer, payload);
   }
   const base64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onerror = () => no(new Error("A file could not be opened.")); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.readAsDataURL(blob); });
 
@@ -759,5 +779,5 @@ function VerdaAssistant(ctx) {
     return el;
   }
 
-  return { render, invite };
+  return { render, invite, screen, screenBy };
 }
